@@ -21,6 +21,7 @@ The real changes that are easy to forget. A person looks at each one in the fina
 - [ ] Optimize, with a run config but **no eval with a judge**, so only that step is left
 - [ ] Optimize, with an eval but **no run config**, so only that step is left
 - [ ] Optimize, when no run config has a parent: "View Experiment Evolution" is hidden
+- [ ] Optimize in a narrow page, such as with the Assistant panel open in a 1280px window: the tuner's two columns stack, and two cards show per row
 - [ ] The experiment graphic, next to the real Experiment Evolution page: same colors and style, and good enough to ship
 - [ ] Sub-Agents: the list, the empty list, and the add page
 - [ ] Add Tools, on a laptop screen and in a narrow window

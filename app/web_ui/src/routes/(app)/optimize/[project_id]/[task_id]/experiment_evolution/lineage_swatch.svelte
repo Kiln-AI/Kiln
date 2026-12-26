@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LineageStatus } from "$lib/utils/lineage/lineage_graph"
   import type { GlyphSize } from "$lib/utils/lineage/lineage_glyph"
-  import LineageGlyph from "./lineage_glyph.svelte"
+  import LineageGlyph from "$lib/components/lineage/lineage_glyph.svelte"
 
   export let status: LineageStatus
   export let glyph: GlyphSize

@@ -1,4 +1,5 @@
 import { goto } from "$app/navigation"
+import { sub_agents_link } from "$lib/utils/link_builder"
 
 export const METRIC_IMPACT = "Impact"
 export const METRIC_COST_EFFICIENCY = "Cost Efficiency"
@@ -11,6 +12,7 @@ export interface Optimizer {
   on_click: () => void
 }
 
+/** The ways to tune by hand, in the order of the items under Configs. */
 export function get_optimizers(
   project_id: string,
   task_id: string,
@@ -44,30 +46,6 @@ export function get_optimizers(
       },
     },
     {
-      title: "Fine-Tune",
-      description: "Train a custom model for your task.",
-      metrics: {
-        [METRIC_IMPACT]: 3,
-        [METRIC_COST_EFFICIENCY]: 4,
-        [METRIC_EASE]: 1,
-      },
-      on_click: () => {
-        goto(`/fine_tune/${project_id}/${task_id}`)
-      },
-    },
-    {
-      title: "Add Docs & Search (RAG)",
-      description: "Let agents search for relevant knowledge.",
-      metrics: {
-        [METRIC_IMPACT]: 4,
-        [METRIC_COST_EFFICIENCY]: 4,
-        [METRIC_EASE]: 3,
-      },
-      on_click: () => {
-        goto(`/docs/${project_id}`)
-      },
-    },
-    {
       title: "Add Tools (MCP)",
       description: "Add tools like web-search, code sandboxes, and more.",
       metrics: {
@@ -76,7 +54,7 @@ export function get_optimizers(
         [METRIC_EASE]: 2,
       },
       on_click: () => {
-        window.open("https://docs.kiln.app/docs/tools-and-mcp", "_blank")
+        goto(`/tools/${project_id}`)
       },
     },
     {
@@ -88,7 +66,7 @@ export function get_optimizers(
         [METRIC_EASE]: 2,
       },
       on_click: () => {
-        window.open("https://docs.kiln.app/docs/agents", "_blank")
+        goto(sub_agents_link(project_id))
       },
     },
     {
@@ -104,6 +82,30 @@ export function get_optimizers(
         goto(
           `/skills/${project_id}/create?from=optimize&task_id=${encodeURIComponent(task_id)}`,
         )
+      },
+    },
+    {
+      title: "Add Docs & Search (RAG)",
+      description: "Let agents search for relevant knowledge.",
+      metrics: {
+        [METRIC_IMPACT]: 4,
+        [METRIC_COST_EFFICIENCY]: 4,
+        [METRIC_EASE]: 3,
+      },
+      on_click: () => {
+        goto(`/docs/${project_id}`)
+      },
+    },
+    {
+      title: "Fine-Tune",
+      description: "Train a custom model for your task.",
+      metrics: {
+        [METRIC_IMPACT]: 3,
+        [METRIC_COST_EFFICIENCY]: 4,
+        [METRIC_EASE]: 1,
+      },
+      on_click: () => {
+        goto(`/fine_tune/${project_id}/${task_id}`)
       },
     },
   ]

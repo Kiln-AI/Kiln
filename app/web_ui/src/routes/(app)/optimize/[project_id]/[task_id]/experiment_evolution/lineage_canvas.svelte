@@ -1,5 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount } from "svelte"
+  import LineageEdges from "$lib/components/lineage/lineage_edges.svelte"
+  import LineageGlyph from "$lib/components/lineage/lineage_glyph.svelte"
   import type { ProviderModels } from "$lib/types"
   import Float from "$lib/ui/float.svelte"
   import {
@@ -13,7 +15,7 @@
     type FilterKey,
     type LineageGraph,
   } from "$lib/utils/lineage/lineage_graph"
-  import { GLYPH } from "$lib/utils/lineage/lineage_glyph"
+  import { DIMMED_OPACITY, GLYPH } from "$lib/utils/lineage/lineage_glyph"
   import {
     edge_path_groups,
     join_edge_paths,
@@ -39,7 +41,6 @@
     type Size,
     type Viewport,
   } from "$lib/utils/lineage/lineage_viewport"
-  import LineageGlyph from "./lineage_glyph.svelte"
 
   export let graph: LineageGraph
   export let layout: LineageLayout
@@ -58,7 +59,6 @@
   // Long enough for a second click to make it a double-click, which zooms
   // instead of deselecting.
   const DESELECT_DELAY_MS = 250
-  const DIMMED_OPACITY = 0.15
   const NAV_KEYS: readonly string[] = [
     "ArrowUp",
     "ArrowDown",
@@ -492,28 +492,7 @@
         </clipPath>
       </defs>
       <g transform="translate({vp.tx} {vp.ty}) scale({vp.k})">
-        <path
-          d={edge_paths.resting.primary}
-          class="stroke-base-300"
-          stroke-width="1"
-          fill="none"
-          vector-effect="non-scaling-stroke"
-        />
-        <path
-          d={edge_paths.resting.extra}
-          class="stroke-base-300/60"
-          stroke-width="0.75"
-          fill="none"
-          vector-effect="non-scaling-stroke"
-        />
-        <path
-          d={edge_paths.highlighted.primary + edge_paths.highlighted.extra}
-          class="stroke-secondary"
-          stroke-width="1.5"
-          fill="none"
-          vector-effect="non-scaling-stroke"
-          data-testid="lineage-highlighted-edges"
-        />
+        <LineageEdges paths={edge_paths} />
         <path
           d={hover_paths.primary + hover_paths.extra}
           class="stroke-secondary"

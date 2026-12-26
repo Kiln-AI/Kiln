@@ -44,6 +44,9 @@ export const GLYPH = {
   swatch: { size: 12, gap: 1, radius: 2 },
 } as const satisfies Record<string, GlyphSize>
 
+/** The opacity of a node that a filter leaves out, or that leads nowhere. */
+export const DIMMED_OPACITY = 0.15
+
 interface UnitRect {
   x: number
   y: number

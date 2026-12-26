@@ -111,8 +111,8 @@ export function layout_lineage(
   }
 }
 
-// From the parent's bottom center to the child's top center.
-function layout_edge_between(
+/** The edge from the parent's bottom center to the child's top center. */
+export function layout_edge_between(
   id: string,
   primary: boolean,
   parent: { x: number; y: number },

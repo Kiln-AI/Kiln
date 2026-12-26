@@ -302,7 +302,8 @@ def choose_baseline_rc(
     """The task's default run config when the run-config list has it, else
     the most recent. `run_configs` are `_usable_run_configs` rows, at least
     one. Pure: seeding writes the choice, and the start-up's key check only
-    reads it."""
+    reads it. Kiln's Optimize page names this run config before a run, with the
+    same rule in `tuner_readiness.ts`."""
     # The default is honored only when the run-config list confirms it. A
     # dangling default (rc deleted, or not served by this route) falls
     # through to the mechanical pick rather than seeding an rc that
@@ -675,7 +676,8 @@ def measurable_evals(
     """The `active_eval_rows` that carry a default eval config
     (`current_config_id`), each paired with it: the loop's measurement set
     before any per-run filter. Each eval always runs its default config,
-    never one the loop chooses."""
+    never one the loop chooses. Kiln's Optimize page says whether a task has
+    any, with the same rule in `tuner_readiness.ts`."""
     return [
         (row, str(row["current_config_id"]))
         for row in active_eval_rows(eval_rows, spec_rows)

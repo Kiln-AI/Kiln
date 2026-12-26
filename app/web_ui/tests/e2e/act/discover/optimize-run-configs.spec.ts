@@ -3,9 +3,8 @@ import { test, expect } from "../../fixtures"
 test.describe("Optimize and run configs", () => {
   /* @act
   ## Goals
-  The optimize overview page loads and displays the page title "Optimize" with
-  subtitle "Find the best way to run your task." and shows the "Manual Tuning"
-  heading with feature carousel cards. The run configs aren't on this page.
+  For a new task, the Optimize page shows the Harness Tuner section with both
+  setup steps, and the "Manual Tuning" cards. The run configs aren't on this page.
 
   ## Fixtures
   - registeredUser
@@ -14,18 +13,18 @@ test.describe("Optimize and run configs", () => {
   ## Hints
   - Route is /optimize/{project_id}/{task_id}
   - Page title is "Optimize"
-  - Shows "Manual Tuning" heading
-  - FeatureCarousel displays cards like "Refine Prompt", "Try Other Models", etc.
+  - "Run Task" is a button, and "Create Eval" is a link that looks like one
+  - The cards under "Manual Tuning" are buttons
 
   ## Assertions
   - Page heading "Optimize" is visible.
-  - "Manual Tuning" heading is visible.
-  - "Refine Prompt" text is visible in the carousel.
-  - "Try Other Models" text is visible in the carousel.
-  - "Fine-Tune" text is visible in the carousel.
+  - "Two Steps Before You Can Tune" heading is visible.
+  - "Run Task" is visible, and "Create Eval" links to the Create Eval page.
+  - "Copy Commands" and "View Experiment Evolution" are not on the page.
+  - "Manual Tuning" heading and its cards are visible.
   - "Create Run Config" button is not on the page.
   */
-  test("optimize overview shows title and manual tuning", async ({
+  test("optimize shows the setup steps and manual tuning for a new task", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -38,21 +37,121 @@ test.describe("Optimize and run configs", () => {
     await expect(
       page.getByRole("heading", { name: "Optimize", exact: true }),
     ).toBeVisible()
+    await expect(
+      page.getByRole("heading", { name: "Two Steps Before You Can Tune" }),
+    ).toBeVisible()
+    await expect(page.getByRole("button", { name: "Run Task" })).toBeVisible()
+    await expect(
+      page.getByRole("link", { name: "Create Eval" }),
+    ).toHaveAttribute("href", `/specs/${project.id}/${task.id}/select_template`)
+    await expect(
+      page.getByRole("button", { name: "Copy Commands" }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole("link", { name: "View Experiment Evolution" }),
+    ).toHaveCount(0)
 
     await expect(
       page.getByRole("heading", { name: "Manual Tuning" }),
     ).toBeVisible()
-
-    await expect(
-      page.getByRole("button", { name: "Refine Prompt" }),
-    ).toBeVisible()
-    await expect(
-      page.getByRole("button", { name: "Try Other Models" }),
-    ).toBeVisible()
-    await expect(page.getByRole("button", { name: "Fine-Tune" })).toBeVisible()
+    for (const name of ["Refine Prompt", "Try Other Models", "Fine-Tune"]) {
+      await expect(page.getByRole("button", { name })).toBeVisible()
+    }
     await expect(
       page.getByRole("button", { name: "Create Run Config" }),
     ).toHaveCount(0)
+  })
+
+  /* @act
+  ## Goals
+  From a link to the Optimize page of a task that isn't the selected one, "Run
+  Task" opens Run on that page's task.
+
+  ## Fixtures
+  - registeredUser
+  - seededProjectWithTask
+  - apiRequest
+
+  ## Hints
+  - seededProjectWithTask selects its task, so the page opened is a second task's
+  - Run shows the task it runs as "Task: {name}"
+
+  ## Assertions
+  - The seeded task is still the selected one after the page opens.
+  - After "Run Task" is clicked, Run shows the second task's name.
+  */
+  test("optimize runs the task in its link, not the selected one", async ({
+    page,
+    apiRequest,
+    registeredUser,
+    seededProjectWithTask,
+  }) => {
+    void registeredUser
+    const { project, task: selected_task } = seededProjectWithTask
+    const response = await apiRequest.post(
+      `/api/projects/${encodeURIComponent(project.id)}/tasks`,
+      { data: { name: "Linked Task", instruction: "Answer the question." } },
+    )
+    expect(response.ok()).toBe(true)
+    const linked_task = await response.json()
+
+    await page.goto(`/optimize/${project.id}/${linked_task.id}`)
+
+    const run_task = page.getByRole("button", { name: "Run Task" })
+    await expect(run_task).toBeVisible()
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("ui_state")!).current_task_id,
+      ),
+    ).toBe(selected_task.id)
+
+    await run_task.click()
+    await expect(page).toHaveURL(/\/run$/)
+    await expect(page.getByText("Task: Linked Task")).toBeVisible()
+  })
+
+  /* @act
+  ## Goals
+  For a task with run configs and an eval with a default judge, the Optimize page
+  shows the commands that start Harness Tuner, and copies them.
+
+  ## Fixtures
+  - registeredUser
+  - seededProjectWithTask
+  - seededEvalResults
+
+  ## Hints
+  - Route is /optimize/{project_id}/{task_id}
+  - Reading the clipboard needs the clipboard-read permission
+
+  ## Assertions
+  - "Ready to Tune" heading is visible.
+  - After "Copy Commands" is clicked, the button says "Copied".
+  - The clipboard has the install line, and the start line with this project's
+    and task's ID.
+  */
+  test("optimize copies the commands for a task that's ready to tune", async ({
+    page,
+    context,
+    registeredUser,
+    seededProjectWithTask,
+    seededEvalResults,
+  }) => {
+    void registeredUser
+    void seededEvalResults
+    const { project, task } = seededProjectWithTask
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+
+    await page.goto(`/optimize/${project.id}/${task.id}`)
+
+    await expect(
+      page.getByRole("heading", { name: "Ready to Tune" }),
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Copy Commands" }).click()
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      `uv tool install harness-tuner\nharness-tuner --project-id ${project.id} --task-id ${task.id}`,
+    )
   })
 
   /* @act
