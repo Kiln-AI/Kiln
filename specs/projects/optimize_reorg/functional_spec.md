@@ -1,0 +1,211 @@
+---
+status: draft
+---
+
+# Functional Spec: Optimize Reorganization
+
+`project_overview.md` has the policy, the approved designs and the full list of feature changes. This document adds the exact behavior.
+
+**The policy comes first:** this is a re-org. Everything that moves keeps working as it does today. The only changes in behavior are the ones tagged **[KNOWN FEATURE CHANGE]**, and each number here matches the overview's table. If this document seems to ask for any other change in behavior, that's a mistake in this document. Keep today's behavior and ask.
+
+## Sidebar
+
+From top to bottom:
+
+1. Run
+2. Configs, with Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search and Fine Tunes nested under it
+3. Evals
+4. Optimize
+5. Dataset
+6. At the bottom: the progress widgets, App Update Available, Jobs, Assistant, Settings
+
+- **Configs opens Run Configs.**
+- **The nested items show** on Run Configs, on any page of a nested item, and on the pages under those. Everywhere else they're folded away, and Configs has a small arrow.
+- **One item is highlighted at a time.** On a page of a nested item, that item is highlighted and Configs isn't.
+- **Synthetic Data pages** highlight Dataset.
+- **Compare** keeps today's highlight: Evals.
+- **The narrow sidebar** has the same items, order, folding and highlight. It shows icons, with the name in a tooltip. "App Update Available" stays a dot on Settings there.
+- When the progress widgets, App Update Available and Jobs show doesn't change.
+
+## Paths
+
+Only pages whose place changed get a new path. The pages of Prompts, Models, Tools, Skills, Docs & Search, Fine Tunes and Synthetic Data are already at the top level (such as `/prompts/…`), so they keep their paths. So does Compare: it's still one of the Evals pages, and links to it are everywhere.
+
+`{p}` is the project and `{t}` the task.
+
+| Page | Old path | New path |
+|---|---|---|
+| Run Configs | (was on `/optimize/{p}/{t}`) | `/run_configs/{p}/{t}` |
+| Create Run Configuration | `/optimize/{p}/{t}/run_config/create` | `/run_configs/{p}/{t}/create` |
+| One run config | `/optimize/{p}/{t}/run_config/{id}` | `/run_configs/{p}/{t}/{id}` |
+| Experiment Evolution | `/optimize/{p}/{t}/experiment_lineage` | `/optimize/{p}/{t}/experiment_evolution` |
+| Sub-Agents | `/tools/{p}/kiln_task_tools` | `/sub_agents/{p}` |
+| Add Sub-Agent | `/tools/{p}/add_tools/kiln_task` | `/sub_agents/{p}/add` |
+| One sub-agent | `/tools/{p}/kiln_task/{id}` | `/sub_agents/{p}/{id}` |
+
+- **Every old path redirects** to its new path, and keeps the query string. The redirects stay for good. Old links live on in chats, reports, bookmarks and older Harness Tuner versions.
+- After a redirect, Back goes to the page before the old link, not to the old link.
+- `/optimize/{p}/{t}` still opens Optimize. An old link to it that meant "the list of run configs" lands on Optimize, one click from the list.
+- **Kiln never uses an old path itself.** Every link in the app, Harness Tuner and the Kiln skill is updated.
+
+### Links that carry `from`
+
+- **Compare** shows Run Configs in its breadcrumb when `from` is `run_configs`, or `optimize` in an older link. Otherwise it shows Evals. New links use `run_configs`.
+- **Prompts and Skills:** `from=optimize` also decides where you go after you save a prompt or a skill. It stays exactly as it is.
+
+## Breadcrumbs
+
+- Every page nested under Configs that starts its breadcrumb with "Optimize" today starts it with **"Run Configs"** instead, and links there. That's about 40 pages. The rest of each breadcrumb stays.
+- The page of one run config: Run Configs. Create Run Configuration keeps today's: Models or Prompts when you came from there, else none.
+- Experiment Evolution: Optimize.
+- Add Sub-Agent and one sub-agent: Run Configs, Sub-Agents.
+- The main Synthetic Data page: Dataset. It has no breadcrumb today, and is no longer in the sidebar.
+
+## Pages
+
+### Run Configs
+
+The chart, then the list.
+
+**The list** is today's list from Optimize, unchanged except for:
+
+- its title, "All Run Configs", and the text under it: "Compare run configs to find the best one. See experiment evolution."
+- Create Run Config, which moves to the page header as the main button, and opens the same dialog
+- **[KNOWN FEATURE CHANGE 7]** 10 run configs can be selected, not 6. At 10, the count says "(max)" and the other checkboxes are off, as at 6 today.
+
+After you create a run config from Create Run Configuration or from Models, you land on Run Configs. That's where the list is.
+
+**The chart** is today's Compare Metrics chart, unchanged except for:
+
+- its title and subtitle. "detailed comparison view" opens Compare with `from=run_configs` and no selection, so Compare starts as it does today.
+- its place, and a slightly smaller height
+- **[KNOWN FEATURE CHANGE 8]** evals hidden on Compare no longer affect it, because it's not on that page
+
+The chosen axes and scales stay in the page's URL, with the same parameter names as today. Reloading or sharing the link keeps them.
+
+**[KNOWN FEATURE CHANGE 6]** What shows above the list:
+
+| State | Shows |
+|---|---|
+| Scores are loading | The chart's card with its spinner, as today |
+| Evals, specs or any run config's scores didn't load | The chart's card with its errors and Retry, as today |
+| Fewer than two run configs have an eval score, and the task has no evals | A card: "Create an eval, and score at least two run configs with it. Then you can see here which one is best." Its button, "Create an Eval", opens the Create Eval page |
+| Fewer than two run configs have an eval score, and the task has evals | The same card: "Score at least two run configs with an eval. Then you can see here which one is best." Its button, "Open Evals", opens Evals |
+| Two or more run configs have an eval score | The chart |
+
+A score counts once the eval has run on all its cases, as in the chart today. Cost and latency alone don't count. The two run configs don't need a score on the same eval: the chart already explains when the chosen axes have nothing to show.
+
+### Compare
+
+Today's page without the chart. The filters, radar chart, table, dialogs, and what shows with no selection don't change. Its header button is now "Experiment Evolution".
+
+### Optimize
+
+Title "Optimize", subtitle "Make your agent better, cheaper or faster."
+
+**[KNOWN FEATURE CHANGES 1 to 4] The Harness Tuner section.** Left side:
+
+- "Kiln Harness Tuner", and "Improves your agent for you. It tunes tools, prompts, skills, model and settings together, and checks each change against your evals."
+- The experiment graphic. It's a picture, not a control.
+- "Docs & Demo": opens the docs page in a new window.
+- "View Experiment Evolution": shows only when at least one run config of the task has a parent that Experiment Evolution would draw a line to. So it never opens an empty page.
+
+Right side, by what Harness Tuner needs:
+
+| Step | Done when | Text when done | When missing |
+|---|---|---|---|
+| Run Configuration | The task has a run config | "Starts from {name}, your default." Without a default: "Starts from {name}, your newest." | "Run your task once, then save the setup." Button "Run Task" opens Run |
+| Eval With a Judge | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Open Evals" opens Evals |
+
+These are Harness Tuner's own rules, except one: it also checks that Kiln can load each judge. The page doesn't. The tuner explains that itself when it starts.
+
+| State | Title | Below the steps |
+|---|---|---|
+| Both done | "Ready to Tune" | "Run in Your Terminal", the commands and "Copy Commands" |
+| One missing | "One Step Before You Can Tune" | "Then you'll get a command to start tuning this task." |
+| Both missing | "Two Steps Before You Can Tune" | The same |
+| Evals or specs are loading | No title | A spinner in place of the right side. The rest of the page shows |
+| Evals or specs didn't load | "Ready to Tune", or "One Step…" without a run config | As above. The eval step says "Kiln couldn't check your evals. Harness Tuner checks them when it starts.", and never blocks the commands |
+
+A done step shows a check mark. A missing step shows its number. The first missing step has the blue button.
+
+The commands:
+
+```
+uv tool install harness-tuner
+harness-tuner --project-id {p} --task-id {t}
+```
+
+- "Copy Commands" copies both lines, then says "Copied" for two seconds. If the browser refuses, an error says so. The text can also be selected by hand.
+- An ID with any character other than letters, digits, `_`, `-` and `.` is quoted for the shell. IDs come from project files, which can be someone else's.
+
+**Manual Tuning.** Seven cards, in the order of the items under Configs, with today's texts and score bars:
+
+| Card | Opens |
+|---|---|
+| Refine Prompt | As today: the prompt generators, with `from=optimize` |
+| Try Other Models | As today: Models |
+| Add Tools (MCP) | **[KNOWN FEATURE CHANGE 5]** Tools |
+| Add Sub-Agents | **[KNOWN FEATURE CHANGE 5]** Sub-Agents |
+| Add Skills | As today: Create Skill, with `from=optimize` |
+| Add Docs & Search (RAG) | As today: Docs & Search |
+| Fine-Tune | As today: Fine Tunes |
+
+### Experiment Evolution
+
+Only its names and path change. Its empty state is titled "No Experiment Evolution Yet", and its first line reads "It's recorded when you clone a run config, or when an agent derives one from another."
+
+### Sub-Agents
+
+- **List:** today's, with **[KNOWN FEATURE CHANGE 9]** a Task column that shows the task's name. The order, the ID under each name, the status and what a click does stay. Empty: "No Sub-Agents Yet", "Add a sub-agent, and your tasks can call it to do part of the work."
+- **Add Sub-Agent:** today's form with the new labels. Its checks, required fields, prefilled values when you clone, and "New Kiln Task" and new run config options stay. After adding, you land on the list, as today.
+- **One sub-agent:** today's page, titled "Kiln Task as Sub-Agent". Clone, Archive and Unarchive stay.
+- **Tools list:** the row stays, renamed, and opens the Sub-Agents list.
+- **Tool picker:** the group stays, renamed. "Create New" opens Add Sub-Agent.
+
+### Add Tools
+
+- The choices and where each one goes don't change. Math Tools Demo still turns the demo tools on in one click. The other examples still open Local MCP with their setup filled in.
+- Texts can be shorter. No choice is lost, and none appears twice.
+
+### Dataset
+
+The header gets a "Synthetic Data" button, also when the dataset is empty. It's how you reach Synthetic Data now that it's not in the sidebar.
+
+### Assistant
+
+- The Beta badge is gone from the welcome screen.
+- **[KNOWN FEATURE CHANGE 10]** "Or connect Claude/Codex to Kiln." shows under "Or just ask" on the welcome screen, and under "Log in to Kiln" on the login screen. "connect Claude/Codex to Kiln" links to Settings → Connect Your Agent.
+- **Both screens also show in the side panel**, so the change shows in all four places.
+
+## Names
+
+The overview lists the new names. These places also have the old ones, and are easy to miss:
+
+- **Experiment Evolution:** the page's title, empty state and Assistant context; the button on Compare; the link above the run configs list; "Show in Experiment Evolution" in a run config's menu; Harness Tuner's run screen, its details panel, its README and its docs; the Kiln skill.
+- **Sub-Agents:** the empty and error states, the archived warning, the breadcrumb and "Back to Tools" on the detail page, the summary in the Tools list ("3 sub-agents available"), the tool picker's group, form errors ("Please enter a name.", "Please say when to use it."), and the Kiln skill.
+- **Compare Overview:** the chart's title, and the text that screen readers get.
+- **Fine Tunes:** the sidebar says "Fine Tune" today, and the page says "Fine Tunes".
+
+Names inside the code stay (`lineage_graph.ts`, `kiln_task_tools`, the API's paths and fields). One value of the API is shown to people, so it changes: the tool picker's group name.
+
+## Harness Tuner and the Kiln skill
+
+- Both use the new paths and names.
+- **The Kiln skill must list Run Configs as a page that shows test scores.** Its rule is that an agent that improves a task never reads the test set, so it names every page that shows those scores. Compare is on that list today, and the chart takes its scores to Run Configs.
+
+## What doesn't change
+
+- The API's paths and data, except that one group name.
+- Any screen not named here.
+- Which data a page loads, except where the chart moves.
+- Old Compare links, including the ones with chart axes: they open Compare, and the axes are ignored. No released version made such links.
+
+## Done when
+
+1. Every page can be reached by clicking from the new sidebar, in the wide sidebar, the narrow one, and the menu in a small window.
+2. Every old path in the table lands on the right page with its query string.
+3. No screen, link or tool in the repository uses an old path or an old name, apart from the redirects and names inside the code.
+4. Every state in the tables above can be produced, and matches its comp.
+5. All checks and end-to-end tests pass.
+6. A person has ticked every box in `visual_review.md`.

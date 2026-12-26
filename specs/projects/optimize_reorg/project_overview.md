@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 ---
 
 # Optimize Reorganization
@@ -58,8 +58,8 @@ This holds for every document and phase plan of this project.
 
 - **Sub-agents also stay in the Tools list and on Add Tools**, as today. Those entries open the Sub-Agents pages.
 - **Compare keeps everything else**: its filters, radar chart and table. The Compare banner stays on Evals only.
-- **Paths move to match, and every old path redirects** to its new one, for good. A redirect keeps the query string, because a Compare link names its run configs there. Harness Tuner is installed separately from Kiln, so older versions keep opening the old paths.
-- **Breadcrumbs match the sidebar.** About 40 pages start with "Optimize" today.
+- **Paths move to match, and every old path redirects** to its new one, for good. A redirect keeps the query string. Old links live on in chats, reports, bookmarks and older Harness Tuner versions. Pages whose path is already at the top level (such as `/prompts`) keep it, and so does Compare.
+- **Breadcrumbs match the sidebar.** About 40 pages start with "Optimize" today. They start with "Run Configs" instead, the name of the page that Configs opens.
 
 ## What gets a new name
 
@@ -127,9 +127,9 @@ This is the full list. The owner has approved all of them.
 | 9 | Sub-Agents | **The list gets a Task column.** The API already returns it |
 | 10 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen |
 
-## Queue, for later in the spec
+## Waiting for the owner
 
-- **A mini design sprint on how people reach Compare.** For now it's the button on the list, the link on the chart, and the banner on Evals. Compare's breadcrumb says Configs or Evals, depending on where you came from.
+- **How people reach Compare.** The design sprint is done: three options and a recommendation are at the end of `ui_design.md`, and the owner picks one. Until then it's the button on the list, the link on the chart, and the banner on Evals. Compare's breadcrumb says Run Configs or Evals, depending on where you came from.
 
 ## Out of scope
 
@@ -163,6 +163,7 @@ The Compare Metrics chart hasn't been released yet. If it moves before the next 
 |---|---|
 | `visual_review.md` | What a person must look at before this ships |
 | `home_page_ideas.md` | Notes for the Home page, a later project |
-| `comps/new/` | The approved designs |
+| `comps/new/` | The approved designs. `ui_design.md` says which three are new and not approved yet |
+| `comps/compare_options/` | The options from the design sprint |
 | `comps/today/` | Optimize, Evals and Compare before this project |
 | `comps/explored/` | An earlier idea for the Optimize homepage. Not chosen |

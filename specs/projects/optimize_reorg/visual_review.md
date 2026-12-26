@@ -14,7 +14,7 @@ The real changes that are easy to forget. A person looks at each one in the fina
 ## Pages
 
 - [ ] Run Configs, with scores: the chart above the list
-- [ ] Run Configs, with fewer than two scored run configs: "Create an eval" in place of the chart
+- [ ] Run Configs, with fewer than two scored run configs: "Create an Eval" for a task with no evals, "Open Evals" for a task with some
 - [ ] Compare, without the chart
 - [ ] Optimize, for a task that's ready to tune
 - [ ] Optimize, for a new task: **no run config and no eval**, so both setup steps show
