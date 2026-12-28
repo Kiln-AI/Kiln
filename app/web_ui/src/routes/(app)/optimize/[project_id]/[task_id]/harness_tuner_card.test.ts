@@ -45,13 +45,14 @@ function render_card(
   })
 }
 
-/** A step's mark, its text, and the label, target and color of its button. */
+/** A step's mark, title and text, and its button's label, target and color. */
 function step(index: number) {
   const item = screen.getAllByRole("listitem")[index]
   const button = within(item).queryByRole("link")
   const is_done = within(item).queryByRole("img", { name: "Done" }) !== null
   return {
     mark: is_done ? "done" : item.firstElementChild?.textContent?.trim(),
+    title: item.querySelector(".font-medium")?.textContent,
     text: item.querySelector(".text-gray-500.break-words")?.textContent,
     button: button && [
       button.textContent,
@@ -63,33 +64,40 @@ function step(index: number) {
 
 const RUN_CONFIG_MISSING = {
   mark: "1",
+  title: "Run Config",
   text: "A config to start optimization from.",
   button: ["Create Config", "/run_configs/p1/t1#create", "blue"],
 }
 const EVAL_DONE = {
   mark: "done",
+  title: "Eval",
   text: "Uses the active evals of this task.",
   button: null,
 }
 const EVAL_UNKNOWN = {
   mark: "2",
+  title: "Eval",
   text: "Kiln couldn't check your evals. Harness Tuner checks them when it starts.",
   button: null,
 }
 
-const heading = () => screen.getByRole("heading", { level: 3 }).textContent
+/** The titles of the sections that show, from top to bottom. */
+const sections = () =>
+  screen
+    .queryAllByRole("heading", { level: 3 })
+    .map(({ textContent }) => textContent)
 const copy_button = () =>
   screen.queryByRole("button", { name: /^(Copy Commands|Copied)$/ })
 const commands = () => document.querySelector("pre")?.textContent
 
 function expect_commands() {
-  expect(heading()).toBe("Ready to Tune")
+  expect(sections()).toEqual(["Ready to Tune", "Run in Your Terminal"])
   expect(commands()).toBe(COMMANDS)
   expect(copy_button()).toBeTruthy()
 }
 
 function expect_steps_left(title: string) {
-  expect(heading()).toBe(title)
+  expect(sections()).toEqual([title])
   expect(commands()).toBeUndefined()
   expect(copy_button()).toBeNull()
 }
@@ -100,6 +108,7 @@ describe("HarnessTunerCard", () => {
     expect_commands()
     expect(step(0)).toEqual({
       mark: "done",
+      title: "Run Config",
       text: "Starts from v12, your default.",
       button: null,
     })
@@ -117,6 +126,7 @@ describe("HarnessTunerCard", () => {
     expect(step(0)).toEqual(RUN_CONFIG_MISSING)
     expect(step(1)).toEqual({
       mark: "2",
+      title: "Eval",
       text: "Tells the tuner what good looks like.",
       button: ["Create Eval", "/specs/p1/t1/select_template", "grey"],
     })
@@ -145,6 +155,7 @@ describe("HarnessTunerCard", () => {
     expect_steps_left("One Step Before You Can Tune")
     expect(step(1)).toEqual({
       mark: "2",
+      title: "Eval",
       text: "None of your evals has a default judge.",
       button: ["Open Evals", "/specs/p1/t1", "blue"],
     })
@@ -166,35 +177,47 @@ describe("HarnessTunerCard", () => {
   it("shows a spinner in place of the steps while the evals load", () => {
     render_card(null)
     expect(screen.getByRole("status")).toBeTruthy()
-    expect(screen.queryByRole("heading", { level: 3 })).toBeNull()
+    expect(sections()).toEqual([])
     expect(screen.queryAllByRole("listitem")).toEqual([])
     expect(
       screen.getByRole("heading", { name: "Kiln Harness Tuner" }),
     ).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Docs & Demo" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Docs" })).toBeTruthy()
   })
 
   it("opens the docs in a new window", () => {
     render_card()
-    const docs = screen.getByRole("link", { name: "Docs & Demo" })
+    const docs = screen.getByRole("link", { name: "Docs" })
     expect(docs.getAttribute("href")).toBe(
       "https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme",
     )
     expect(docs.getAttribute("target")).toBe("_blank")
   })
 
-  it("links to Experiment Evolution only when it has something to show", async () => {
-    const { rerender } = render_card(READY, false)
-    const link = () =>
-      screen.queryByRole("link", { name: "View Experiment Evolution" })
-    expect(link()).toBeNull()
+  it.each<[string, TunerReadiness | null, string[]]>([
+    ["it's ready", READY, ["Ready to Tune", "Run in Your Terminal"]],
+    [
+      "a step is missing",
+      { ...READY, evals: "no_judge" },
+      ["One Step Before You Can Tune"],
+    ],
+    ["the evals load", null, []],
+  ])(
+    "ends with Experiment Evolution when %s, if it has something to show",
+    async (_, readiness, others) => {
+      const { rerender } = render_card(readiness, false)
+      const link = () => screen.queryByRole("link", { name: "Open Evolution" })
+      expect(sections()).toEqual(others)
+      expect(link()).toBeNull()
 
-    rerender({ has_evolution: true })
-    await tick()
-    expect(link()?.getAttribute("href")).toBe(
-      "/optimize/p1/t1/experiment_evolution",
-    )
-  })
+      rerender({ has_evolution: true })
+      await tick()
+      expect(sections()).toEqual([...others, "Experiment Evolution"])
+      expect(link()?.getAttribute("href")).toBe(
+        "/optimize/p1/t1/experiment_evolution",
+      )
+    },
+  )
 })
 
 describe("Copy Commands", () => {

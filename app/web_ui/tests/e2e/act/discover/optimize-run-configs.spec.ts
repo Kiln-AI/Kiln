@@ -27,7 +27,7 @@ test.describe("Optimize and run configs", () => {
   - "Two Steps Before You Can Tune" heading is visible.
   - "Create Config" links to the dialog on Run Configs, and "Create Eval" to the
     Create Eval page.
-  - "Copy Commands" and "View Experiment Evolution" are not on the page.
+  - "Copy Commands" and "Open Evolution" are not on the page.
   - "Manual Tuning" heading and its cards are visible.
   - "Create Run Config" button is not on the page.
   */
@@ -57,7 +57,7 @@ test.describe("Optimize and run configs", () => {
       page.getByRole("button", { name: "Copy Commands" }),
     ).toHaveCount(0)
     await expect(
-      page.getByRole("link", { name: "View Experiment Evolution" }),
+      page.getByRole("link", { name: "Open Evolution" }),
     ).toHaveCount(0)
 
     await expect(

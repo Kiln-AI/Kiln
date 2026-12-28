@@ -62,7 +62,8 @@
     }
   }
 
-  /* As wide as Harness Tuner's card is when it has two columns. */
+  /* What a page 1024px wide has left inside its padding and border. The
+     Assistant panel narrows the page, so the window's width doesn't tell. */
   @container (min-width: 926px) {
     .cards > div {
       grid-template-columns: repeat(4, minmax(0, 1fr));

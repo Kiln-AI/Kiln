@@ -10,7 +10,7 @@ The owner has approved all of them: `run_configs`, `run_configs_no_scores`, `opt
 
 Two known differences from the comps: they leave out the first breadcrumb ("Run Configs"), and the open Assistant panel in `narrow_sidebar` is missing the line for Claude and Codex.
 
-The owner's reviews of the built pages changed more: the sidebar's label "Run Configs", texts, section headers, empty states, the outline of the Manual Tuning cards, and both screens of the Assistant. Where they differ, this document and `functional_spec.md` are right, not the comps.
+The owner's reviews of the built pages changed more: the sidebar's label "Run Configs", texts, section headers, empty states, the layout of the Harness Tuner section, the outline of the Manual Tuning cards, and both screens of the Assistant. Where they differ, this document and `functional_spec.md` are right, not the comps.
 
 ## Sidebar
 
@@ -44,25 +44,11 @@ The owner's reviews of the built pages changed more: the sidebar's label "Run Co
 `optimize`, `optimize_new_task`
 
 - **Section headers:** both sections have the app's standard one, above their cards, with 16px between them.
-- **Harness Tuner section:** one card with a thin border and two columns, about 55% and 45%, with a line between them. Buttons sit at the bottom of each column, so they line up.
-- **Narrow** (under 1024px of page width, such as with the Assistant panel open on a small laptop): the columns stack, left one first, and the line between them turns horizontal.
-- **Steps:** a 24px circle, a title, one line of text, and a small button on the right when it's missing. The buttons have the same size. Done: green circle with a check. Missing: outlined circle with its number.
-- **Commands:** today's read-only text block, with the blue button under it at full width.
+- **Harness Tuner section:** one card with a thin border, and up to three parts under each other with a line between them. Every button sits at the right edge, and they all have the same size.
+- **Steps:** a 24px circle, a title, one line of text, and a small button on the right when it's missing. Done: green circle with a check. Missing: outlined circle with its number.
+- **Commands:** today's read-only text block, with the blue button to its right. In a very narrow window, that button and "Open Evolution" move under their text.
 - **Manual Tuning:** a grid of today's cards without the gray box behind them, and with their descriptions in the page's normal small text (`text-sm`): four in a row when there's room, then two, then one. Cards in a row have the same height.
 - **One outline for the whole page:** the Manual Tuning cards have the thin border of the Harness Tuner card (`rounded-lg border`) and no shadow, not the look in `card_style.md`. Because they're buttons, their border turns blue and a small shadow shows on hover, and keyboard focus has its own outline.
-
-### The experiment graphic
-
-The one in the comps is a placeholder. The real one has to look like a piece cut from the Experiment Evolution page.
-
-- Same squares, corner radius and colors, including squares that show two changes. Same black for the starting point. Same curves and line weights, drawn at 1.5 times the page's size.
-- It tells one story, left to right: your agent today, a few experiments, two that merge, and two good endings.
-- 10 to 14 squares. The lines that lead to the endings are dark. The dead ends are lighter, in the way the page dims them.
-- Three labels, in the app's small gray text: "Today", "Best quality", "Cheapest".
-- It scales down with the column, and never gets a scroll bar. It has one text for screen readers: "Experiments branch from your agent and merge into better versions."
-- No animation.
-
-It's the one item that needs a designer's eye. It's in `visual_review.md`, next to the real page.
 
 ## Sub-Agents
 
@@ -118,4 +104,4 @@ A is one link, and it removes the weak landing. C is worth another look if peopl
 | Card shown before there are scores, banner on Evals | `Banner` |
 | Commands | `Output` |
 | Choices on Add Tools | `OptionList` |
-| Done and missing steps, the two-column card, the graphic, the example bar | New markup. No house control draws them. The plan for each goes into the phase's component plan, as the `kiln-ui` skill asks |
+| Done and missing steps, the card with three parts, the example bar | New markup. No house control draws them. The plan for each goes into the phase's component plan, as the `kiln-ui` skill asks |

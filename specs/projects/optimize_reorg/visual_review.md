@@ -24,10 +24,9 @@ The real changes that are easy to forget. A person looks at each one in the fina
 - [ ] Optimize, for a new task: **no run config and no eval**, so both setup steps show
 - [ ] Optimize, with a run config but **no eval with a judge**, so only that step is left
 - [ ] Optimize, with an eval but **no run config**, so only that step is left
-- [ ] Optimize, when no run config has a parent: "View Experiment Evolution" is hidden
-- [ ] Optimize in a narrow page, such as with the Assistant panel open in a 1280px window: the tuner's two columns stack, and two cards show per row
+- [ ] Optimize, when no run config has a parent: the Harness Tuner card has no "Experiment Evolution" part
+- [ ] Optimize in a narrow page, such as with the Assistant panel open in a 1280px window: two cards show per row
 - [ ] The Manual Tuning cards: the same outline as the Harness Tuner card, and a hover that shows they're buttons
-- [ ] The experiment graphic, next to the real Experiment Evolution page: same colors and style, and good enough to ship
 - [ ] Sub-Agents: the list, the empty state that explains sub-agents, the add page, and the page of one sub-agent
 - [ ] Add Tools, on a laptop screen and in a narrow window
 - [ ] Dataset, with the Generate Synthetic Data button, and an empty one without it in the header

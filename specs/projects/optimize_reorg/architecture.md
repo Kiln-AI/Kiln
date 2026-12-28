@@ -153,8 +153,7 @@ In `(app)/optimize/[project_id]/[task_id]/`:
 | File | Holds |
 |---|---|
 | `+page.svelte` | Loads the task, run configs, evals and specs. Lays out the two parts |
-| `harness_tuner_card.svelte` | The two columns, steps, commands and buttons |
-| `experiment_graphic.svelte` | The picture |
+| `harness_tuner_card.svelte` | The steps, commands and buttons |
 | `manual_tuning.svelte` | The grid of cards |
 | `optimizers.ts` | Today's list, in the new order, with one new name and two new links |
 | `tuner_readiness.ts` | Which steps are done. Pure |
@@ -180,8 +179,6 @@ export function tuner_readiness(
 - Links to Experiment Evolution show when `has_experiment_evolution(run_configs)`, in `lineage_graph.ts`: the graph has at least one line to draw. That's the graph page's own test for its empty state. Run Configs and Compare use it too.
 - The commands: an ID that matches `/^[\w.-]+$/` is written as it is. Any other goes in single quotes, with `'` inside written as `'\''`.
 - The page's run configs are loaded fresh (`load_task_run_configs(…, true)`), as today: background jobs create some of them.
-
-**The graphic** uses the graph page's own parts, so it can't drift from it: `LineageGlyph` draws the squares, `join_edge_paths` the curves, and `CHANGE_KIND_COLORS` the colors. `lineage_glyph.svelte` moves to `lib/components/lineage/`, because two pages use it. The positions are a fixed list in the file. It's an inline SVG with `role="img"` and one label.
 
 **The docs link** is a constant with the README's URL (`https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme`) and a `TODO` comment to change it once there's a docs page. The Debug Detector check fails on a `TODO`, so it has to be settled before the merge: put in the docs page's URL, or take the comment out.
 
@@ -232,9 +229,9 @@ Follow the `knowledge-maintenance` skill. 14 files under `references/knowledge/`
 | Sub-Agents | The empty list, and one with sub-agents. The form's button before and after a task is picked |
 | `tuner_readiness` | Default, deleted default, newest, none. Active, inactive and spec-less evals. No judge. Not loaded |
 | `tuner_commands` | Plain ID, space, `;`, `'` |
-| Tuner card | Each state's title, steps and buttons. Copy works, and copy refused |
+| Tuner card | The parts that show in each state, with their titles, steps and buttons. Copy works, and copy refused |
 | Evals | The banner opens Run Configs |
-| Optimize | "View Experiment Evolution" with and without a parent. Where each of the seven cards goes |
+| Optimize | "Open Evolution" with and without a parent. Where each of the seven cards goes |
 | Add Tools | Every choice once, and where each goes |
 | Assistant | The two choices on the login screen and the "Also in" line on the welcome screen, on the page, in the side panel and in the dialog. No Beta badge |
 
@@ -267,6 +264,6 @@ Names in code and API paths will show up too. Go through those by eye.
 
 For the owner. None of it blocks the build.
 
-- **docs.kiln.app:** articles that name the old menus or show the old screens. The new Harness Tuner page for "Docs & Demo".
+- **docs.kiln.app:** articles that name the old menus or show the old screens. The new Harness Tuner page for "Docs" on Optimize.
 - **The hosted Assistant** has its own instructions, with links into the app. The redirects cover them until they're updated.
 - **The screenshot of the graph** in the Harness Tuner README shows the old title.

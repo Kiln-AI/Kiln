@@ -76,7 +76,7 @@ afterEach(() => {
 const heading = (name: string) => screen.queryByRole("heading", { name })
 const commands = () => document.querySelector("pre")?.textContent
 const evolution_link = () =>
-  screen.queryByRole("link", { name: "View Experiment Evolution" })
+  screen.queryByRole("link", { name: "Open Evolution" })
 
 async function render_page() {
   render(Page)

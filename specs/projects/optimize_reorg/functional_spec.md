@@ -124,28 +124,29 @@ Today's page without the chart. The filters, radar chart, table and dialogs work
 
 Title "Optimize", subtitle "Make your agent better, cheaper, or faster."
 
-**[KNOWN FEATURE CHANGES 1 to 4] The Harness Tuner section.** Title "Kiln Harness Tuner", subtitle "Automatically optimize your agent." Left side:
+**[KNOWN FEATURE CHANGES 1 to 4] The Harness Tuner section.** Title "Kiln Harness Tuner", subtitle "Automatically optimizes your agent's tools, prompt, skills, model, and settings. Docs". "Docs" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window, until there's a docs page.
 
-- "Tunes tools, prompts, skills, model and settings together. Checks each change against your evals."
-- The experiment graphic. It's a picture, not a control.
-- "Docs & Demo": opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window, until there's a docs page.
-- "View Experiment Evolution": shows only when at least one run config of the task has a parent that Experiment Evolution would draw a line to. So it never opens an empty page.
+One card with up to three parts, from top to bottom:
 
-Right side, by what Harness Tuner needs:
+1. **What Harness Tuner needs**, as two steps. It always shows.
+2. **"Run in Your Terminal"**: the commands and "Copy Commands". It shows when no step is missing.
+3. **"Experiment Evolution"**: "Visualize how Harness Tuner experimented and optimized." and "Open Evolution". It shows only when at least one run config of the task has a parent that Experiment Evolution would draw a line to. So it never opens an empty page.
+
+The steps:
 
 | Step | Done when | Text when done | When missing |
 |---|---|---|---|
-| Run Configuration | The task has a run config | "Starts from {name}, your default." Without a default: "Starts from {name}, your newest." | "A config to start optimization from." Button "Create Config" opens Run Configs with the "Create Run Config" dialog open |
-| Create Eval | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Open Evals" opens Evals |
+| Run Config | The task has a run config | "Starts from {name}, your default." Without a default: "Starts from {name}, your newest." | "A config to start optimization from." Button "Create Config" opens Run Configs with the "Create Run Config" dialog open |
+| Eval | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Open Evals" opens Evals |
 
 These are Harness Tuner's own rules, except one: it also checks that Kiln can load each judge. The page doesn't. The tuner explains that itself when it starts.
 
-| State | Title | Below the steps |
+| State | Title of the first part | "Run in Your Terminal" |
 |---|---|---|
-| Both done | "Ready to Tune" | "Run in Your Terminal", the commands and "Copy Commands" |
-| One missing | "One Step Before You Can Tune" | Nothing |
-| Both missing | "Two Steps Before You Can Tune" | Nothing |
-| Evals or specs are loading | No title | A spinner in place of the right side. The rest of the page shows |
+| Both done | "Ready to Tune" | Shows |
+| One missing | "One Step Before You Can Tune" | Hidden |
+| Both missing | "Two Steps Before You Can Tune" | Hidden |
+| Evals or specs are loading | A spinner in place of the title and the steps | Hidden. The rest of the page shows |
 | Evals or specs didn't load | "Ready to Tune", or "One Step…" without a run config | As above. The eval step says "Kiln couldn't check your evals. Harness Tuner checks them when it starts.", and never blocks the commands |
 
 A done step shows a check mark. A missing step shows its number. The first missing step has the blue button.

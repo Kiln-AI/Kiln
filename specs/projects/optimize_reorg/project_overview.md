@@ -92,9 +92,7 @@ The owner has approved every design here. Each one names its comp in `comps/new/
 
 ### Optimize: `optimize.webp`, `optimize_new_task.webp`
 
-- The top half is Harness Tuner.
-  - Left: what the tuner is, the experiment graphic, and the two grey buttons.
-  - Right: "Ready to Tune", with what the tuner will use, the commands, and "Copy Commands". When something is missing, the steps to set it up show there instead.
+- The top is Harness Tuner: one card with "Ready to Tune" and what the tuner will use, then the commands and "Copy Commands", then a button to Experiment Evolution. When something is missing, the steps to set it up show, and the commands don't. The comps show an earlier layout, with two columns and a graphic.
 - "Manual Tuning" is below, with one card for each of the seven items nested under Run Configs. The cards keep their score bars. There's no list of run configs.
 
 ### Sub-Agents: `sub_agents.webp`, `add_sub_agent.webp`
@@ -120,9 +118,9 @@ This is the full list. The owner has approved all of them.
 | # | Where | [KNOWN FEATURE CHANGE] |
 |---|---|---|
 | 1 | Optimize | **The Harness Tuner section is new.** It says what the tuner is, and shows the commands to install and start it, with this project and task filled in |
-| 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the real Experiment Evolution page: small squares, colored by what changed (`CHANGE_KIND_COLORS` in `lib/utils/lineage/lineage_glyph.ts`) |
-| 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window for now, with a `TODO` in the code to change it once there's a docs page. "View Experiment Evolution" shows only when at least one run config has a parent |
-| 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section shows both as steps, with a button on each missing one, in place of the commands. Older versions of Harness Tuner send people here to create a run config |
+| 2 | Optimize | Dropped: a graphic of an experiment graph, in that section |
+| 3 | Optimize | **A link and a button**, in that section. "Docs" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window for now, with a `TODO` in the code to change it once there's a docs page. "Open Evolution" opens Experiment Evolution, and shows only when at least one run config has a parent |
+| 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section has a button on each missing one, and leaves out the commands. Older versions of Harness Tuner send people here to create a run config |
 | 5 | Optimize | **"Add Tools" and "Add Sub-Agents" under Manual Tuning open the Tools and Sub-Agents pages in Kiln.** Today they open the docs site. The other five cards keep today's links |
 | 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Compare Your Run Configs" shows in its place, with a button to the next step, with the chart drawing that the banner on Evals uses. With one run config, that and the Compare button are hidden too. With none, the page only has an empty state that explains run configs and creates one |
 | 7 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |

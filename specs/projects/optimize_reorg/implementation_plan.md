@@ -19,5 +19,5 @@ Each phase updates the tests it breaks, end-to-end tests included, and adds a li
 
 ## Needed from the owner before the merge
 
-- The docs page for "Docs & Demo", or a yes to ship with the README link and take out the `TODO`. The Debug Detector check fails while the `TODO` is there.
+- The docs page for "Docs" on Optimize, or a yes to ship with the README link and take out the `TODO`. The Debug Detector check fails while the `TODO` is there.
 - Every box in `visual_review.md`.
