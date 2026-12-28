@@ -38,6 +38,7 @@
   <a href="https://github.com/Kiln-AI/kiln/actions/workflows/build_and_test.yml"><img src="https://github.com/Kiln-AI/kiln/actions/workflows/build_and_test.yml/badge.svg" alt="Build and Test"></a>
   <a href="https://pypi.org/project/kiln-ai/"><img src="https://img.shields.io/pypi/v/kiln-ai.svg?logo=pypi&label=PyPI&logoColor=gold" alt="PyPI"></a>
   <a href="https://kiln.app/discord"><img src="https://img.shields.io/badge/Discord-Kiln_AI-blue?logo=Discord&logoColor=white" alt="Discord"></a>
+  <a href="https://www.tensorblock.co/mcp/servers/github-kiln-ai-kiln-352628bb"><img src="https://mcp-index.tensorblock.co/v1/servers/github-kiln-ai-kiln-352628bb/badge.svg" alt="Indexed on TensorBlock MCP Index" /></a>
 </p>
 
 ## What is Kiln?
