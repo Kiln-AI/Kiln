@@ -12,9 +12,16 @@
     new_tab?: boolean
     onClick?: () => void
     is_primary: boolean
+    /** For a primary button that's one of several equal choices. */
+    is_outlined?: boolean
   }
 
   export let action_buttons: ActionButton[] = []
+
+  function button_color({ is_primary, is_outlined }: ActionButton): string {
+    if (!is_primary) return ""
+    return is_outlined ? "btn-outline btn-primary" : "btn-primary"
+  }
 </script>
 
 <div class="max-w-[300px] font-light text-sm flex flex-col gap-4">
@@ -41,16 +48,13 @@
       {#if button.href}
         <a
           href={button.href}
-          class="btn {button.is_primary ? 'btn-primary' : ''}"
+          class="btn {button_color(button)}"
           target={button.new_tab ? "_blank" : null}
         >
           {button.label}
         </a>
       {:else if button.onClick}
-        <button
-          class="btn {button.is_primary ? 'btn-primary' : ''}"
-          on:click={button.onClick}
-        >
+        <button class="btn {button_color(button)}" on:click={button.onClick}>
           {button.label}
         </button>
       {/if}
