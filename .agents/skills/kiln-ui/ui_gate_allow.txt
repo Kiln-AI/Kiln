@@ -5,6 +5,11 @@
 # to silence a hit on a new screen.
 # The citation mark (output.svelte's MARK_CLASS) is a house idiom since 08-29.
 TINTED_BOX:bg-warning/40 rounded px-0\.5
+# The tile behind the icon of a Banner (Evals and Run Configs).
+TINTED_BOX:slot="icon"
 # The drawer and sidebar chrome in +layout.svelte and chat_bar.svelte are app shell, not screens.
 routes/\(app\)/\+layout\.svelte:
 routes/\(app\)/chat_bar\.svelte:
+# Two reference screens (run page, synthetic data) are older than SettingsHeader, and build their section headings by hand.
+HAND_BUILT_HEADING:routes/\(app\)/run/(\+page|run)\.svelte:
+HAND_BUILT_HEADING:generate/\[project_id\]/\[task_id\]/synth_kiln_pro\.svelte:

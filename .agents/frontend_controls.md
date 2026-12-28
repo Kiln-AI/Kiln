@@ -1,45 +1,41 @@
 ## Frontend Controls
 
-On top of DaisyUI’s CSS controls like btn, we have svelte controls you can use for more consistent style.
+On top of DaisyUI's CSS controls like btn, we have Svelte controls for a consistent style. Use the control itself. A screen that is built from its classes will drift.
 
-Use existing controls wherever possible to ensure consistent visual design.
-
-Use the control, or say in your plan which control you looked at and why it does not fit. A screen that is built from Tailwind classes copied off a house control is not using the control, and it will drift.
+Read the control's source before you use it: the props are the contract. Optionally search for an existing use to see it on a screen.
 
 ### App Specific Svelte Controls
 
-The following controls are commonly used in our design language:
+Paths are under `app/web_ui/src/`. A name without a folder is in `lib/ui/`.
 
-- `app_page.svelte` - a page of our app including title, subtitle, and action buttons in standard position/size
-- `property_list.svelte` - a list of properties in a grid with name, value and optional tooltips/links. Optional list title.
-- `form_element.svelte`/`form_container.svelte`/`form_list.svelte` - a series of controls for building forms with submit buttons, spinners, errors, validation, input controls, etc.
-  - When field descriptions come from a schema someone else wrote, set `on_see_all_description` (on `FormElement`, or on `run_input_form.svelte` for every field): descriptions are cut to three lines with a See all link, and the callback gets the label and full text to show in a `SeeAllDialog` placed outside the form.
-- `info_tooltip.svelte` - a way to display a tooltip from an “i” info icon, and uses floating_ui to not break doc flow.
-- `warning.svelte` - show message box with icon and text. Can be a warning, informational or success.
-- `intro.svelte` - used for empty screens before data is added. Teaches user about concept, and has buttons guiding them to an action.
-- `dialog.svelte` a modal dialog with close button, title, area for content, and action buttons.
-- `alert_dialog.svelte` the app-wide replacement for `alert()`, mounted once in `routes/+layout.svelte`. Don't place it yourself: call `show_alert({ title, message })`, or `show_error_alert(title, e)` for a failed action, from `lib/stores/alert_dialog_store.ts`.
-- `edit_dialog.svelte` a dialog for editing properties like name/description. Has save/cancel buttons.
-- `float.svelte` - a low-level wrapper for `@floating-ui/dom` positioning. Prefer higher-level components (`floating_menu.svelte`, `info_tooltip.svelte`) when they fit your use case.
-- `floating_menu.svelte` / `table_action_menu.svelte` - floating dropdown menus using `@floating-ui/dom`. Use instead of DaisyUI's `dropdown-content` class, which breaks inside tables, dialogs, and scroll areas. `table_action_menu.svelte` is a convenience wrapper that includes the "..." ellipsis button with hover-to-open; `floating_menu.svelte` is the generic version with a trigger slot.
-- `settings_header.svelte` - a header-only element (title, optional subtitle, bottom rule). The title for any read-only section or any section of a form.
-- `output.svelte` - renders any read-only text or JSON, with copy and pretty-printing. The body for any read-only content: plans, overviews, summaries, traces, descriptions.
-- `see_all_dialog.svelte` - `Dialog` + `Output` for read-only content behind a button.
-- `kiln_section.svelte` - a `SettingsHeader` over a list of `settings_item.svelte` rows; use for settings-style pages.
-- `run/rating.svelte` - the Rating and Feedback selection buttons (unchosen `btn btn-sm btn-outline` at full contrast, chosen filled `btn btn-sm btn-secondary`). The selection-button style for the whole app; copy its classes when a control cannot use it directly.
-- `run_config_component/` - the model, tools and skills pickers. Never rebuild a picker.
-- `collapse.svelte` - the only expander. Never write `aria-expanded`, a chevron with `rotate-180`, or a `{#if expanded}` block by hand.
+| Control | It is the answer when |
+|---|---|
+| `routes/(app)/app_page.svelte` | Every page: title, subtitle, breadcrumbs, and action buttons at the top right. |
+| `settings_header.svelte` | A section title inside a page, a card, or a form, with an optional subtitle and actions. Also "Case 3 of 10". `show_divider={false}` when a card or a grid follows it. |
+| `kiln_section.svelte` | A `settings_header.svelte` over a list of `settings_item.svelte` rows, for settings-style pages. |
+| `intro.svelte` | A screen or section without data yet: icon, title, short paragraphs, and buttons. Teaches the concept and leads to the first action. |
+| `output.svelte` | Any read-only text or JSON, with copy and pretty-printing: a plan, an overview, a trace, commands. |
+| `see_all_dialog.svelte` | `dialog.svelte` + `output.svelte`: read-only content behind a button. |
+| `property_list.svelte` | Name and value pairs in a grid, with optional tooltips and links. Its own title has an older heading style: leave `title` out, and put a `settings_header.svelte` above it. |
+| `form_container.svelte`, `form_element.svelte`, `form_list.svelte`, in `lib/utils/` | Anything the user types or picks: labels, help text, validation, errors, spinners, the submit row. When field descriptions come from a schema someone else wrote, set `on_see_all_description` (on `FormElement`, or on `run_input_form.svelte` for every field): descriptions are cut to three lines with a See all link, and the callback gets the label and full text to show in a `SeeAllDialog` placed outside the form. |
+| `dialog.svelte` | Any modal: title, content, close button, action buttons. |
+| `edit_dialog.svelte` | Editing properties like name and description, with Save and Cancel. |
+| `alert_dialog.svelte` | The app-wide replacement for `alert()`, mounted once in `routes/+layout.svelte`. Don't place it yourself: call `show_alert({ title, message })`, or `show_error_alert(title, e)` for a failed action, from `lib/stores/alert_dialog_store.ts`. |
+| `warning.svelte` | A message with an icon: warning, info, success, error, or gray. |
+| `info_tooltip.svelte` | An "i" with a tooltip. Uses floating_ui to not break doc flow. |
+| `collapse.svelte` | Anything that expands. Never write `aria-expanded`, a chevron with `rotate-180`, or an `{#if expanded}` block by hand. |
+| `banner.svelte` | A suggestion that links to another page: icon, title, one line, and a button. Its frame and its outline button are older than the guides, so don't copy them. |
+| `option_list.svelte` | A list of big choices with an icon, a name, and a description, where a click picks one. |
+| `table_action_menu.svelte`, `floating_menu.svelte` | Dropdown menus. The first has the "..." button, the second a trigger slot. Use them instead of DaisyUI's `dropdown-content` class, which breaks inside tables, dialogs, and scroll areas. |
+| `float.svelte` | A low-level wrapper for `@floating-ui/dom`, for when no menu or tooltip above fits. |
+| `run_config_component/` | The model, tools, skills, and run config pickers. Never rebuild a picker. |
+| `analyzing_animation.svelte`, `conversation_animation.svelte`, `refining_animation.svelte`, in `lib/ui/animations/` | Progress and waiting screens. |
+| `routes/(app)/run/rating.svelte` | A pick-one selection such as agree/disagree. When you can't use it directly, take the classes from `frontend_design_guide.md` (Buttons and actions), not from its source, which is older. |
 
-Read the control's code to better understand it and its parameters. Optionally search for an existing use of the control to see it in use.
+### Tables and Cards
 
-### Tables
-
-The prompt/doc `tables_style.md` has an example of our table styling
-
-### Cards
-
-The prompt/doc `card_style.md` has an example of our card styling
+`tables_style.md` and `card_style.md` have an example of each.
 
 ### DaisyUI Controls
 
-DaisyUI also has many controls, all of which meet our style guide. Feel free to use any of them, unless there's already a better app specific control for the task (like there are for forms and collapse). Examples include btn, loading, progress, etc.
+DaisyUI also has many controls. Feel free to use any of them, unless there's already a better app specific control for the task (like there are for forms and collapse), or a guide rules it out (`btn-ghost`, `card-bordered`). Examples include btn, loading, progress, etc.

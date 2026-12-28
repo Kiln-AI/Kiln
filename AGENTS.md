@@ -52,7 +52,7 @@ To change the Kiln skill (`app/mcp/kiln_mcp_server/skill/`), including its knowl
 
 ### Agent Prompts
 
-Agents have access to a number of helpful prompts, which will give you additional context for how you should write code and docs for this repo. Use it to fetch instructions relevant to the current task before starting. For example, read `python_test_guide.md` before writing tests, and invoke the `kiln-ui` skill (`.agents/skills/kiln-ui/SKILL.md`) before any change under `app/web_ui`; it loads `frontend_design_guide.md` and `frontend_controls.md` and adds a component plan and a gate.
+Agents have access to a number of helpful prompts, which will give you additional context for how you should write code and docs for this repo. Use it to fetch instructions relevant to the current task before starting. For example, read `python_test_guide.md` before writing tests, and invoke the `kiln-ui` skill (`.agents/skills/kiln-ui/SKILL.md`) before any change under `app/web_ui` that a user can see, and before you write a spec, comp, or task that describes a screen or has UI text. It loads `copy_style.md` (all text in the app), `frontend_design_guide.md`, and `frontend_controls.md`, and adds a component plan, a gate, and a review of the screens by an agent that didn't build them. Don't hand back a UI change without the `Fresh review:` line that the skill describes.
 
 These prompts can be accessed from the `get_prompt` tool, and you may request several in parallel.
 

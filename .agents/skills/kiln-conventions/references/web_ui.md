@@ -1,6 +1,6 @@
 # Area reference: `app/web_ui`
 
-A SvelteKit app (Svelte 4, TypeScript), prerendered with `ssr = false` and served by the desktop app. All data comes from the FastAPI servers. This reference covers code structure; for visual design and house controls, use the `kiln-ui` skill.
+A SvelteKit app (Svelte 4, TypeScript), prerendered with `ssr = false` and served by the desktop app. All data comes from the FastAPI servers. This reference covers code structure; for visual design, house controls, and UI text, use the `kiln-ui` skill.
 
 ## Gotchas
 

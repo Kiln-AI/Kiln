@@ -24,7 +24,7 @@ Pick the references from the paths you are editing. Read only those.
 | `libs/server/**`, `app/desktop/**` | `references/server_desktop.md` |
 | `app/web_ui/**` | `references/web_ui.md` |
 
-UI changes (anything under `app/web_ui` that renders) also need the `kiln-ui` skill (`.agents/skills/kiln-ui/SKILL.md`) for visual design and house controls. This skill covers code structure only.
+UI changes (anything under `app/web_ui` that renders) also need the `kiln-ui` skill (`.agents/skills/kiln-ui/SKILL.md`) for visual design, house controls, and UI text. This skill covers code structure only.
 
 ## 3. Write the code
 

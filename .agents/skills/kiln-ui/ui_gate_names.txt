@@ -1,0 +1,7 @@
+# Names the app has replaced, for the gate's RETIRED_NAME rule. When to add one: copy_style.md, "One name
+# for one thing". One per line:
+#   <old name, an extended regex> => <the name to use>
+[Rr]un [Cc]onfigurations? => Run Config
+\bLineage\b => Experiment Evolution, or "Parents and Children" for the dialog
+aria-label="[^"]*\blineage\b => Experiment Evolution
+\bInput Transformer\b => Input Transform

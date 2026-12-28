@@ -34,10 +34,29 @@ The SDK in `/libs/core` is a SDK/library we expose to third parties. We code rev
 
 If the change contains UI changes read:
 
+ - `./copy_style.md`
  - `./frontend_design_guide.md`
  - `./frontend_controls.md`
+ - `./card_style.md`
 
-Then apply the "house control or justify" lens from `./skills/kiln-ui/SKILL.md` section 6: for each visible element the diff adds or restyles, name the house control that renders it or the plan row that justifies a custom one; flag any change under `app/web_ui/src/lib/ui`, `lib/components`, `lib/utils/form_*`, `app_page.svelte` or the shared `kiln_pro_*` components that is not a stated, separate decision; and check the screen against the sibling screen the change names, not against the diff. Style findings under this lens are valid findings.
+Then read `./skills/kiln-ui/SKILL.md` (sections 3 to 7), and check:
+
+ 1. The `Fresh review:` line is there, and its report has a coverage table (a small change, as section 6 defines it, has no report). A missing line, a `NOT DONE`, or a line without its report is a blocking finding.
+ 2. For each visible element that the diff adds or restyles: which house control renders it, or which plan row justifies a custom one.
+ 3. Whether a shared control changed, and whether the change states that decision.
+ 4. Whether the screen reads like the named sibling. Compare the two screenshots, not the diff.
+ 5. Whether the gate output is clean, or every hit is justified.
+ 6. Whether the texts on one of the screens pass `./copy_style.md`.
+
+Findings about style and about text are valid findings. Report each miss as:
+
+```
+FILE:LINE: <route file>:<line>
+CLAIM: <element> is a custom <box|label|expander|button|font> where <control> is the house answer.
+FAILURE: the screen diverges from <sibling screen> in <what a user sees>; the next screen copies it.
+SEVERITY: minor (major if a shared control changed without a stated decision)
+EVIDENCE: the class string, the control's prop that covers it, the plan row that is missing.
+```
 
 ### FastAPI / OpenAPI Standards
 

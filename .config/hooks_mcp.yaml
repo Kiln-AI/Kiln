@@ -91,8 +91,12 @@ prompts:
     description: "Guide for testing best practices for python code"
     prompt-file: "../.agents/python_test_guide.md"
 
+  - name: "copy_style.md"
+    description: "Guide for all text in the UI: titles, subtitles, buttons, tooltips, empty screens, errors, names, and punctuation"
+    prompt-file: "../.agents/copy_style.md"
+
   - name: "frontend_design_guide.md"
-    description: "Guide for UI design including color, typography, and controls"
+    description: "Guide for UI design including color, typography, layout, and buttons"
     prompt-file: "../.agents/frontend_design_guide.md"
 
   - name: "frontend_controls.md"
@@ -104,5 +108,5 @@ prompts:
     prompt-file: "../.agents/tables_style.md"
 
   - name: "card_style.md"
-    description: "Guide for css card styling"
+    description: "Guide for css card styling, and the one outline style of the app"
     prompt-file: "../.agents/card_style.md"

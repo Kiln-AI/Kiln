@@ -331,6 +331,10 @@ the ones that they want to the PR.
   "`checks.sh` green". Also name other review work that you did, for example
   "`/spec deep cr` ran; all findings fixed" or "Agentic UI clickthrough done". Write
   only work that you did.
+- Add the `Fresh review:` line when the PR changes a screen or its text (see the `kiln-ui`
+  skill, section 6). Copy the line from the handback. Put the review's report in a
+  collapsible panel. If no one did the review, write
+  `Fresh review: NOT DONE, because <reason>.`
 - Add a `**Docs and skills updated**` line with the files that the `docs-sync` skill
   changed, or "none needed" and the reason.
 - Put these lines in the Agentic PR Summary, before the example panels. They never go

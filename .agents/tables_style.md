@@ -1,6 +1,6 @@
 ### Table Example
 
-The `rounded-lg border` frame below is for tables only. It is not a container for other content (see `frontend_design_guide.md`, Layout and containers).
+The frame below is the app's one outline. `card_style.md` says what else may have it.
 
 Here's an example of our table styling:
 
