@@ -54,7 +54,7 @@ const composite_id = `${project_id}:${current_task.id}`
 
 const CALLER_COPY = "The run config this eval tests."
 const HOUSE_COPY_WITH_SAVED_CONFIGS =
-  "Select a saved run configuration which includes model, prompt, tools and properties. Alternatively choose 'Custom' to manually configure this run."
+  "Pick a saved run config, or choose 'Custom' to set up this run yourself."
 
 function saved_config(id: string): TaskRunConfig {
   return {

@@ -232,12 +232,9 @@
       />
     </svg>
     <div class="mb-2 text-lg font-medium text-base-content">
-      Select run configurations to compare
+      Select Run Configs to Compare
     </div>
-    <div>
-      Choose run configurations from the dropdowns above to see a detailed
-      comparison
-    </div>
+    <div>See how they differ in quality, cost, and speed.</div>
   </div>
 {:else}
   <div
@@ -310,7 +307,7 @@
               <div class="sticky left-6 flex w-fit items-center gap-6">
                 {#if error}
                   <Warning
-                    warning_message={`Could not compare these run configurations, so changes aren't shown. ${error.getMessage()}`}
+                    warning_message={`Could not compare these run configs, so changes aren't shown. ${error.getMessage()}`}
                   />
                   <button
                     bind:this={retry_button}

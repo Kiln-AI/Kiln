@@ -9,6 +9,7 @@
     TaskRunConfig,
   } from "$lib/types"
   import FancySelect from "$lib/ui/fancy_select.svelte"
+  import SettingsHeader from "$lib/ui/settings_header.svelte"
   import {
     chart_metrics,
     default_y_key,
@@ -117,11 +118,12 @@
        under each other when they don't fit in one row. -->
   <div class="flex flex-wrap items-start gap-x-8 gap-y-4">
     <div class="grow-[999]">
-      <div class="text-xl font-bold">Compare Overview</div>
-      <div class="text-sm text-gray-500">
-        Use the <a href={compare_href} class="link">detailed comparison view</a>
-        for analysis.
-      </div>
+      <SettingsHeader title="Compare Overview" show_divider={false}>
+        <svelte:fragment slot="subtitle">
+          Weigh quality against cost and speed.
+          <a href={compare_href} class="link">Compare in Detail</a>
+        </svelte:fragment>
+      </SettingsHeader>
     </div>
     {#if has_data && y}
       <div class="flex min-w-0 grow basis-[33rem] flex-wrap gap-2">

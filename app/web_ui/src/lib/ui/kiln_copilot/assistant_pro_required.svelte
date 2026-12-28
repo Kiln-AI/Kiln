@@ -51,7 +51,7 @@
       title="Kiln Assistant"
       action_buttons={[
         {
-          label: "Log in to Kiln",
+          label: "Log In to Kiln",
           href: "/assistant/pro_auth",
           is_primary: true,
           is_outlined: true,

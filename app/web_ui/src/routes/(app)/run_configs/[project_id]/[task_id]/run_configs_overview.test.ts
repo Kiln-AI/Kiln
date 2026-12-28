@@ -145,7 +145,7 @@ describe("RunConfigsOverview", () => {
 
   it("links the chart to Compare, with no run config selected", async () => {
     render_overview()
-    const link = screen.getByRole("link", { name: "detailed comparison view" })
+    const link = screen.getByRole("link", { name: "Compare in Detail" })
     expect(link.getAttribute("href")).toBe(
       "/specs/proj1/task1/compare?from=run_configs",
     )

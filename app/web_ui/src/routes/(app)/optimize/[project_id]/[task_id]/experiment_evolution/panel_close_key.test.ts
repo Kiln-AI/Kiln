@@ -56,7 +56,7 @@ describe("closes_panel", () => {
   })
 
   it("ignores an Escape while a dialog is open", () => {
-    const dialog = add("<dialog open><p>Input Transformer</p></dialog>")
+    const dialog = add("<dialog open><p>Input Transform</p></dialog>")
     expect(
       closes_panel(
         key_on(dialog.firstElementChild as Element, { key: "Escape" }),

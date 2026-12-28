@@ -521,9 +521,7 @@ describe("evals without a result", () => {
 describe("without a comparison", () => {
   it("asks for run configs when none are selected", () => {
     render_table({ baseline_id: null, candidate_ids: [], rows: [] })
-    expect(
-      screen.getByText("Select run configurations to compare"),
-    ).toBeTruthy()
+    expect(screen.getByText("Select Run Configs to Compare")).toBeTruthy()
     expect(screen.queryByRole("table")).toBeNull()
   })
 

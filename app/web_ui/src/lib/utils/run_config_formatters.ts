@@ -196,7 +196,7 @@ export function getRunConfigUiProperties(
           name: "MCP Tool",
           value: tool_name,
           link: tool_server_link || undefined,
-          tooltip: `This run configuration will invoke the MCP tool "${tool_name}" directly, without any wrapper agent.`,
+          tooltip: `This run config will invoke the MCP tool "${tool_name}" directly, without any wrapper agent.`,
         },
         ...(tool_server_name
           ? [
@@ -267,7 +267,7 @@ export function getRunConfigUiProperties(
           tooltip: prompt_info_text || undefined,
         },
         {
-          name: "Input Transformer",
+          name: "Input Transform",
           value: input_transform
             ? getInputTransformDisplay(input_transform).valueLabel
             : "None",

@@ -8,6 +8,7 @@
     ProviderModels,
     TaskRunConfig,
   } from "$lib/types"
+  import SettingsHeader from "$lib/ui/settings_header.svelte"
   import { chart_series } from "$lib/utils/compare/chart_series"
   import {
     chart_rows,
@@ -54,10 +55,11 @@
 </script>
 
 <div class="rounded-lg border p-6">
-  <div class="text-xl font-bold">Radar Chart</div>
-  <div class="text-sm text-gray-500">
-    Compare the evaluation scores of the run configurations selected above.
-  </div>
+  <SettingsHeader
+    title="Radar Chart"
+    subtitle="Eval scores of the selected run configs."
+    show_divider={false}
+  />
 
   {#if axis_rows.length > 0}
     <!-- The legend goes under the chart when the card has no room beside it.
@@ -86,7 +88,8 @@
         />
         {#if confidence !== "all" && n_unchanged > 0}
           <div class="mt-4 border-t pt-4 text-xs text-gray-500">
-            {n_unchanged} did not change in a statistically significant manner
+            {n_unchanged}
+            {n_unchanged === 1 ? "score" : "scores"} had no measurable change.
           </div>
         {/if}
       </div>

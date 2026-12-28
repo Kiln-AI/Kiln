@@ -46,7 +46,7 @@ export const AGENT_TOOL_SET_ORDER: ToolSetType[] = (
 // which can differ from the tool's display name in Kiln.
 export type ToolOptionValueField = "id" | "function_name"
 
-// An extra affordance on a tool set's group, e.g. "Create New" on Kiln tasks.
+// An extra affordance on a tool set's group, e.g. "Add" on Kiln tasks.
 export type ToolOptionGroupAction = {
   action_label: string
   action_handler: () => void

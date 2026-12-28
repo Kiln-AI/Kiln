@@ -99,7 +99,7 @@ function baseProps(summary: EvalResultSummary | null = null) {
     current_eval_config_id: "ec1",
     interactive: false,
     on_eval_complete: null,
-    title: "Compare Run Configurations",
+    title: "Compare Run Configs",
     subtitle: "Subtitle",
     eval_state: "complete" as const,
     on_add_run_config: null,

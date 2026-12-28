@@ -26,10 +26,7 @@
   let run_config_name: string = generate_memorable_name()
   let dialog: Dialog | null = null
 
-  $: dialog_title =
-    mode === "create"
-      ? "Create New Run Configuration"
-      : "Clone Run Configuration"
+  $: dialog_title = mode === "create" ? "Create Run Config" : "Clone Run Config"
 
   export function show() {
     mode = "create"
@@ -57,7 +54,7 @@
     try {
       save_config_error = null
       if (!run_config_component) {
-        throw new Error("Run configuration component is not loaded")
+        throw new Error("Run config component is not loaded")
       }
       // In clone mode, stamp lineage from the source run config; a plain create
       // sends no clone source (fresh human-origin provenance).

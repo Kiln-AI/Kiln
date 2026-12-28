@@ -498,7 +498,7 @@ describe("Compare +page.svelte", () => {
     ).toEqual(["rc_2"])
   })
 
-  describe("New Run Configuration", () => {
+  describe("New Run Config", () => {
     async function pick_new_run_config() {
       await open_page("columns=2&models=rc_1,rc_2")
       const candidate = () =>
@@ -506,7 +506,7 @@ describe("Compare +page.svelte", () => {
       await fireEvent.click(candidate())
       const options = screen.getAllByRole("option")
       await fireEvent.mouseDown(
-        options.find((o) => o.textContent?.includes("New Run Configuration"))!,
+        options.find((o) => o.textContent?.includes("New Run Config"))!,
       )
       return candidate
     }

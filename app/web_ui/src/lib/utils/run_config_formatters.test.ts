@@ -91,7 +91,7 @@ describe("run_config_formatters (MCP)", () => {
     expect(propNames).toContain("Tool ID")
     expect(propNames).not.toContain("Model")
     expect(propNames).not.toContain("Prompt")
-    expect(propNames).not.toContain("Input Transformer")
+    expect(propNames).not.toContain("Input Transform")
     const typeProp = props.find((p) => p.name === "Type")
     expect(typeProp?.value).toBe("MCP Tool (No Agent)")
   })
@@ -148,7 +148,7 @@ describe("getRunConfigInputTransformSummaryLabel", () => {
   })
 })
 
-describe("getRunConfigUiProperties (kiln_agent input transformer row)", () => {
+describe("getRunConfigUiProperties (kiln_agent input transform row)", () => {
   it('shows "None" without action when no transform', () => {
     const config = makeKilnAgentConfig()
     const callback = vi.fn()
@@ -161,7 +161,7 @@ describe("getRunConfigUiProperties (kiln_agent input transformer row)", () => {
       null,
       callback,
     )
-    const row = props.find((p) => p.name === "Input Transformer")
+    const row = props.find((p) => p.name === "Input Transform")
     expect(row).toBeDefined()
     expect(row?.value).toBe("None")
     expect(row?.action).toBeUndefined()
@@ -179,7 +179,7 @@ describe("getRunConfigUiProperties (kiln_agent input transformer row)", () => {
       null,
       callback,
     )
-    const row = props.find((p) => p.name === "Input Transformer")
+    const row = props.find((p) => p.name === "Input Transform")
     expect(row).toBeDefined()
     expect(row?.value).toBe("Custom Template")
     expect(row?.action).toBe(callback)
@@ -188,18 +188,18 @@ describe("getRunConfigUiProperties (kiln_agent input transformer row)", () => {
   it("has no action when transform present but no callback provided", () => {
     const config = makeKilnAgentConfig({ input_transform: JINJA_TRANSFORM })
     const props = getRunConfigUiProperties("p1", "t1", config, null, null, null)
-    const row = props.find((p) => p.name === "Input Transformer")
+    const row = props.find((p) => p.name === "Input Transform")
     expect(row).toBeDefined()
     expect(row?.value).toBe("Custom Template")
     expect(row?.action).toBeUndefined()
   })
 
-  it("places Input Transformer row after Prompt", () => {
+  it("places Input Transform row after Prompt", () => {
     const config = makeKilnAgentConfig()
     const props = getRunConfigUiProperties("p1", "t1", config, null, null, null)
     const names = props.map((p) => p.name)
     const promptIdx = names.indexOf("Prompt")
-    const transformIdx = names.indexOf("Input Transformer")
+    const transformIdx = names.indexOf("Input Transform")
     expect(promptIdx).toBeGreaterThanOrEqual(0)
     expect(transformIdx).toBe(promptIdx + 1)
   })

@@ -300,7 +300,7 @@
     create_run_config_dialog?.show()
   }
 
-  // The slot's dropdown says "New Run Configuration" until it's given either
+  // The slot's dropdown says "New Run Config" until it's given either
   // the new run config or what it had before.
   function finish_creating(new_run_config_id: string | null) {
     const slot = slots.find(({ key }) => key === creating_slot_key)

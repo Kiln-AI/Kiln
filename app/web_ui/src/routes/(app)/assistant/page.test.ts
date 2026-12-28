@@ -45,7 +45,7 @@ describe("Assistant +page.svelte", () => {
     open_page(false)
     expect(links()).toEqual([
       ["Connect MCP", "/settings/connect_agent"],
-      ["Log in to Kiln", "/assistant/pro_auth"],
+      ["Log In to Kiln", "/assistant/pro_auth"],
     ])
   })
 

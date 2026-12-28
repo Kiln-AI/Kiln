@@ -4,9 +4,7 @@ import { pick } from "../../page_actions"
 
 /** Closed dialogs stay in the page's layout, so only [open] tells. */
 const create_dialog = (page: Page) =>
-  page
-    .locator("dialog[open]")
-    .filter({ hasText: "Create New Run Configuration" })
+  page.locator("dialog[open]").filter({ hasText: "Create Run Config" })
 
 test.describe("Optimize and run configs", () => {
   /* @act
@@ -86,7 +84,7 @@ test.describe("Optimize and run configs", () => {
 
   ## Hints
   - seededProjectWithTask selects its task, so the page opened is a second task's
-  - The dialog's title is "Create New Run Configuration"
+  - The dialog's title is "Create Run Config"
   - connectedMockProvider has one model to pick
 
   ## Assertions
@@ -151,7 +149,7 @@ test.describe("Optimize and run configs", () => {
   - seededProjectWithTask
 
   ## Hints
-  - The dialog's title is "Create New Run Configuration"
+  - The dialog's title is "Create Run Config"
   - Its close button is named "Close dialog"
 
   ## Assertions
@@ -285,7 +283,7 @@ test.describe("Optimize and run configs", () => {
   /* @act
   ## Goals
   Clicking the "Create Run Config" button on the Run Configs page opens
-  a dialog titled "Create New Run Configuration".
+  a dialog titled "Create Run Config".
 
   ## Fixtures
   - registeredUser
@@ -294,10 +292,10 @@ test.describe("Optimize and run configs", () => {
   ## Hints
   - Route is /run_configs/{project_id}/{task_id}
   - Button text is "Create Run Config"
-  - Dialog title is "Create New Run Configuration"
+  - Dialog title is "Create Run Config"
 
   ## Assertions
-  - After clicking "Create Run Config", dialog with heading "Create New Run Configuration" is visible.
+  - After clicking "Create Run Config", dialog with heading "Create Run Config" is visible.
   */
   test("run configs page create run config button opens dialog", async ({
     page,

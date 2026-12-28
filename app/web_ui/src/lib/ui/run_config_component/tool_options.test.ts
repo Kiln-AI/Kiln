@@ -385,11 +385,11 @@ describe("build_tool_option_groups caller hooks", () => {
     const groups = build_tool_option_groups([mcp_set, kiln_task_set], {
       group_action: (set_type) =>
         set_type === "kiln_task"
-          ? { action_label: "Create New", action_handler }
+          ? { action_label: "Add", action_handler }
           : undefined,
     })
     expect(groups.map((group) => group.action_label)).toEqual([
-      "Create New",
+      "Add",
       undefined,
     ])
   })
@@ -399,7 +399,7 @@ describe("build_tool_option_groups caller hooks", () => {
       group_action: (set_type) =>
         set_type === "kiln_task"
           ? {
-              action_label: "Create New",
+              action_label: "Add",
               action_handler: vi.fn(),
               empty_group_label: "Kiln Tasks as Sub-Agents",
             }
@@ -417,7 +417,7 @@ describe("build_tool_option_groups caller hooks", () => {
     expect(
       build_tool_option_groups([], {
         group_action: () => ({
-          action_label: "Create New",
+          action_label: "Add",
           action_handler: vi.fn(),
           empty_group_label: "Kiln Tasks as Sub-Agents",
         }),

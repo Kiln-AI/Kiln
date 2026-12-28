@@ -174,7 +174,7 @@ test("Compare shows the plain scores when the comparison fails, and Retry recove
 
   await expect(
     page.getByText(
-      "Could not compare these run configurations, so changes aren't shown.",
+      "Could not compare these run configs, so changes aren't shown.",
     ),
   ).toBeVisible()
   const refundRow = page
@@ -191,7 +191,7 @@ test("Compare shows the plain scores when the comparison fails, and Retry recove
   await expect(sectionHead(page, "1 Improved")).toBeVisible()
   await expect(changedScore(page, "Follows refund policy")).toBeVisible()
   await expect(
-    page.getByText("Could not compare these run configurations"),
+    page.getByText("Could not compare these run configs"),
   ).toHaveCount(0)
 })
 

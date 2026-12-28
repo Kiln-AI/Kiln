@@ -77,7 +77,7 @@ describe("ChatBar", () => {
       connected: false,
       links: [
         ["Connect MCP", "/settings/connect_agent"],
-        ["Log in to Kiln", "/assistant/pro_auth"],
+        ["Log In to Kiln", "/assistant/pro_auth"],
       ],
     },
     { state: "not known yet", connected: null, links: [] },

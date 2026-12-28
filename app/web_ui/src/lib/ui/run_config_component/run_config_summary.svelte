@@ -43,7 +43,7 @@
 <div
   class="cursor-pointer hover:bg-base-200 rounded-lg p-4"
   tabindex="0"
-  aria-label="Open Run Configuration"
+  aria-label="Open Run Config"
   role="button"
   on:click={openRunConfig}
   on:keydown={(e) => {

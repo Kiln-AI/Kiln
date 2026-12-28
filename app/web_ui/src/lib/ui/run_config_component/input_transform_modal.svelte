@@ -28,7 +28,7 @@
 
 <Dialog
   bind:this={dialog}
-  title="Input Transformer"
+  title="Input Transform"
   subtitle={display.modalSubtitle}
   width="wide"
 >

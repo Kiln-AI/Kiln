@@ -132,7 +132,9 @@ afterEach(() => {
 describe("CompareMetricsCard", () => {
   it("starts with the core tag by cost, and counts who isn't shown", () => {
     render_card()
-    expect(screen.getByText("Compare Overview")).toBeTruthy()
+    expect(
+      screen.getByRole("heading", { name: "Compare Overview" }),
+    ).toBeTruthy()
     expect(text_of(select("Y Axis"))).toBe("Y Axis: Evals Tagged core")
     expect(text_of(select("X Axis"))).toBe("X Axis: Cost")
     expect(chart()).toMatchObject({
@@ -150,10 +152,10 @@ describe("CompareMetricsCard", () => {
 
   it("links to Compare", () => {
     render_card()
-    const link = screen.getByRole("link", { name: "detailed comparison view" })
+    const link = screen.getByRole("link", { name: "Compare in Detail" })
     expect(link.getAttribute("href")).toBe("/compare")
     expect(text_of(link.parentElement!)).toBe(
-      "Use the detailed comparison view for analysis.",
+      "Weigh quality against cost and speed. Compare in Detail",
     )
   })
 

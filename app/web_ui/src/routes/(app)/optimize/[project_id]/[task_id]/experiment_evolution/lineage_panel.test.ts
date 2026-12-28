@@ -320,6 +320,6 @@ describe("LineagePanel", () => {
   it("lists the run config's properties", () => {
     const { container } = render_panel("child")
     expect(container.textContent).toContain("Created At")
-    expect(container.textContent).toContain("Input Transformer")
+    expect(container.textContent).toMatch(/Input Transform(?!er)/)
   })
 })

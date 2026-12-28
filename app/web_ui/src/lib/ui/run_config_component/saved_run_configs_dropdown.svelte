@@ -37,7 +37,7 @@
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
   import Warning from "$lib/ui/warning.svelte"
 
-  export let title: string = "Run Configuration"
+  export let title: string = "Run Config"
   export let project_id: string
   export let current_task: Task
   export let selected_run_config_id: string | null = null // This will be null until the default_run_config_id is set
@@ -166,9 +166,9 @@
   }
 
   let cold_start_info_description =
-    "You can save your run configuration including model, prompt, tools and properties. This makes it easy to return to later."
+    "Save your model, prompt, tools, and settings as a run config to use them again."
   let saved_configs_info_description =
-    "Select a saved run configuration which includes model, prompt, tools and properties. Alternatively choose 'Custom' to manually configure this run."
+    "Pick a saved run config, or choose 'Custom' to set up this run yourself."
 
   // Whether the caller gave the control its own tooltip copy. Captured once at
   // init, because the default below writes to the same prop: without the
@@ -228,7 +228,7 @@
         options: [
           {
             value: "__create_new_run_config__",
-            label: "New Run Configuration",
+            label: "New Run Config",
             badge: "＋",
             badge_color: "primary",
           },
@@ -254,14 +254,14 @@
             "finetune_run_config::",
           )
         const model_specific_section_label = is_finetune_run_config
-          ? "Fine-Tune Configurations"
-          : "Model Specific Configurations"
+          ? "Fine-Tune Run Configs"
+          : "Model Specific Run Configs"
         const model_specific_config_label = is_finetune_run_config
-          ? "Fine-Tune Config"
+          ? "Fine-Tune Run Config"
           : "Model Specific Run Config"
         const model_specific_config_description = is_finetune_run_config
-          ? "The run configuration used to fine-tune the selected model."
-          : "The run configuration suggested for the selected model."
+          ? "The run config used to fine-tune the selected model."
+          : "The run config suggested for the selected model."
 
         options.push({
           label: model_specific_section_label,
@@ -344,7 +344,7 @@
 
     if (saved_configuration_options.length > 0) {
       options.push({
-        label: "Saved Configurations",
+        label: "Saved Run Configs",
         options: saved_configuration_options.map((option) =>
           in_use_run_config_ids.includes(String(option.value))
             ? { ...option, badge: "in use", disabled: true }
@@ -465,7 +465,7 @@
     <Warning
       warning_icon="exclaim"
       warning_color="warning"
-      warning_message="You are not using the run configuration recommended for the selected model."
+      warning_message="You are not using the run config recommended for the selected model."
     />
   {/if}
 </div>

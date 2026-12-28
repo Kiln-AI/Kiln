@@ -259,12 +259,12 @@
           return undefined
         }
         return {
-          action_label: "Create New",
+          action_label: "Add",
           action_handler: () => {
             goto(add_sub_agent_link(project_id))
           },
           // Keep the group when the project has no Kiln task tools yet, so the
-          // "Create New" button stays discoverable.
+          // "Add" button stays discoverable.
           empty_group_label: "Kiln Tasks as Sub-Agents",
         }
       },

@@ -94,7 +94,7 @@ beforeEach(() => {
 describe("CompareChartCard", () => {
   it("shows the changed scores on a radar, in the order of the sections", () => {
     render_card()
-    expect(screen.getByText("Radar Chart")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Radar Chart" })).toBeTruthy()
     expect(radar()).toMatchObject({
       axes: "Better P0,Better,Worse,Cost Efficiency,Speed",
       series: "base,a,b",
@@ -106,7 +106,7 @@ describe("CompareChartCard", () => {
     expect(radar().axes).toBe(
       "Better P0,Better,Chance,Worse,Same,Cost Efficiency,Speed",
     )
-    expect(screen.queryByText(/did not change/)).toBeNull()
+    expect(screen.queryByText(/no measurable change/)).toBeNull()
   })
 
   it("is a radar from one changed score up", () => {
@@ -152,13 +152,19 @@ describe("CompareChartCard", () => {
   it.each([
     {
       rows: [better, worse, chance, same, not_run],
-      expected: "2 did not change in a statistically significant manner",
+      expected: "2 scores had no measurable change.",
+    },
+    {
+      rows: [better, worse, same],
+      expected: "1 score had no measurable change.",
     },
     { rows: [better, worse, not_run], expected: null },
   ])("counts what did not change: $expected", ({ rows, expected }) => {
     render_card({ rows })
-    const line = screen.queryByText(/did not change/)
-    expect(line?.textContent?.trim() ?? null).toBe(expected)
+    const line = screen.queryByText(/no measurable change/)
+    expect(line?.textContent?.trim().replace(/\s+/g, " ") ?? null).toBe(
+      expected,
+    )
   })
 
   it("hides one of two run configs with the same name, and shows it again", async () => {

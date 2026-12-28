@@ -28,7 +28,7 @@
       value: mcp_tool_name,
       badge: true,
       link: tool_server_link || undefined,
-      tooltip: `This run configuration will invoke the MCP tool "${mcp_tool_name}" directly, without any wrapper agent.`,
+      tooltip: `This run config will invoke the MCP tool "${mcp_tool_name}" directly, without any wrapper agent.`,
     },
     ...(tool_server_name
       ? [{ name: "Tool Server", value: tool_server_name }]

@@ -176,7 +176,7 @@ describe("run config selectors", () => {
     component.$on("create_run_config", (e) => on_create(e.detail))
     await tick()
     await fireEvent.click(selector("Candidate 1"))
-    await fireEvent.mouseDown(option("New Run Configuration"))
+    await fireEvent.mouseDown(option("New Run Config"))
     await tick()
     expect(on_create).toHaveBeenCalledWith({ slot_key: 1 })
   })

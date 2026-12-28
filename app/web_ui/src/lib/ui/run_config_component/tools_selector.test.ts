@@ -413,7 +413,7 @@ describe("ToolsSelector sub-agents group", () => {
     await option_values("none", "proj1", tool_sets)
     await fireEvent.click(
       screen.getByRole("button", {
-        name: "Kiln Tasks as Sub-Agents: Create New",
+        name: "Kiln Tasks as Sub-Agents: Add",
       }),
     )
     expect(mock_goto).toHaveBeenLastCalledWith("/sub_agents/proj1/add")

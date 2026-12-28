@@ -22,7 +22,7 @@ describe.each([
         "or",
         "Kiln Assistant",
         "Use Kiln's assistant in app, to build and optimize.",
-        "Log in to Kiln",
+        "Log In to Kiln",
       ].join(" "),
     )
   })
@@ -34,7 +34,7 @@ describe.each([
       buttons.map((button) => [text(button), button.getAttribute("href")]),
     ).toEqual([
       ["Connect MCP", "/settings/connect_agent"],
-      ["Log in to Kiln", "/assistant/pro_auth"],
+      ["Log In to Kiln", "/assistant/pro_auth"],
     ])
     for (const button of buttons) {
       expect([...button.classList].sort()).toEqual([

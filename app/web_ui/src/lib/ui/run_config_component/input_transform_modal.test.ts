@@ -29,7 +29,7 @@ describe("InputTransformModal", () => {
       props: { transform: JINJA_TRANSFORM },
     })
 
-    expect(container.textContent).toContain("Input Transformer")
+    expect(container.textContent).toMatch(/Input Transform(?!er)/)
     expect(container.textContent).toContain("Type: Custom Jinja2 Template")
   })
 
@@ -50,7 +50,7 @@ describe("InputTransformModal", () => {
       props: { transform: emptyTransform },
     })
 
-    expect(container.textContent).toContain("Input Transformer")
+    expect(container.textContent).toMatch(/Input Transform(?!er)/)
     expect(container.textContent).toContain("Type: Custom Jinja2 Template")
   })
 

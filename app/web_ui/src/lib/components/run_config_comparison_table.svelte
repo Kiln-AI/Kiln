@@ -27,7 +27,7 @@
   export let current_eval_config_id: string | null = null
   export let interactive: boolean = false
   export let on_eval_complete: (() => void) | null = null
-  export let title: string = "Compare Run Configurations"
+  export let title: string = "Compare Run Configs"
   export let subtitle: string =
     "Find the best method of running your task comparing various prompts, models, fine-tunes, and more."
   export let eval_state:
@@ -93,7 +93,7 @@
 {#if sorted_task_run_configs.length === 0}
   <div class="text-xl font-bold">{title}</div>
   <div class="text-xs text-gray-500">
-    {subtitle} Add one or more task run configurations to get started.
+    {subtitle} Add one or more task run configs to get started.
   </div>
 
   <button
@@ -104,7 +104,7 @@
       }
     }}
   >
-    Add Run Configuration
+    Add Run Config
   </button>
 {:else}
   <div class="flex flex-col lg:flex-row gap-4 lg:gap-8 mb-6">
@@ -128,7 +128,7 @@
           if (on_add_run_config) {
             on_add_run_config()
           }
-        }}>Add Run Configuration</button
+        }}>Add Run Config</button
       >
 
       <RunEval
@@ -176,7 +176,7 @@
       <thead>
         <tr>
           <th class="max-w-[400px]">
-            <div>Run Configuration</div>
+            <div>Run Config</div>
             <div class="font-normal">How task output is generated</div>
           </th>
           <th class="text-center">Status</th>
