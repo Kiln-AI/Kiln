@@ -65,6 +65,10 @@
     })
   }
 
+  // The empty state has a button of its own for this. After an error, there's no
+  // other way to Synthetic Data.
+  $: show_synthetic_data = runs ? runs.length > 0 : error !== null
+
   const columns = [
     { key: "rating", label: "Rating" },
     { key: "repairState", label: "Repair State" },
@@ -515,14 +519,19 @@
 
 <AppPage
   title="Dataset"
+  subtitle="Browse past agent runs."
   sub_subtitle="Read the Docs"
   sub_subtitle_link="https://docs.kiln.app/docs/organizing-datasets"
   no_y_padding
   action_buttons={[
-    {
-      label: "Synthetic Data",
-      href: `/generate/${project_id}/${task_id}`,
-    },
+    ...(show_synthetic_data
+      ? [
+          {
+            label: "Generate Synthetic Data",
+            href: `/generate/${project_id}/${task_id}`,
+          },
+        ]
+      : []),
     ...(runs && runs.length > 0
       ? [
           {

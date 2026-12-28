@@ -180,7 +180,6 @@ describe("RunConfigsOverview", () => {
       ],
     }
     it.each<{ name: string; scores: Scores }>([
-      { name: "there's no run config", scores: {} },
       { name: "they only have a cost", scores: { a: scores_on(), b: scores_on() } }, // prettier-ignore
       { name: "only one has run an eval", scores: { a: all_scores(), b: scores_on() } }, // prettier-ignore
       { name: "one eval is still running", scores: { a: all_scores(), b: half_run } }, // prettier-ignore

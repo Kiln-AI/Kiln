@@ -57,6 +57,16 @@ export function run_configs_link(project_id: string, task_id: string): string {
   return `/run_configs${encode_path(project_id, task_id)}`
 }
 
+/** On Run Configs, this hash opens the dialog that creates a run config. */
+export const CREATE_RUN_CONFIG_HASH = "#create"
+
+export function create_run_config_dialog_link(
+  project_id: string,
+  task_id: string,
+): string {
+  return `${run_configs_link(project_id, task_id)}${CREATE_RUN_CONFIG_HASH}`
+}
+
 export function create_run_config_link(
   project_id: string,
   task_id: string,
@@ -77,7 +87,7 @@ export function run_config_link(
   return `/run_configs${encode_path(project_id, task_id, run_config_id)}`
 }
 
-/** The first breadcrumb of every page that the sidebar nests under Configs. */
+/** The first breadcrumb of every page that the sidebar nests under Run Configs. */
 export function run_configs_breadcrumb(
   project_id: string,
   task_id: string | null,

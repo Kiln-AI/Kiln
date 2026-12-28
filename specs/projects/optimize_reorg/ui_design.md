@@ -10,13 +10,15 @@ The owner has approved all of them: `run_configs`, `run_configs_no_scores`, `opt
 
 Two known differences from the comps: they leave out the first breadcrumb ("Run Configs"), and the open Assistant panel in `narrow_sidebar` is missing the Claude/Codex hint.
 
+The owner's first look at the built pages changed more: the sidebar's label "Run Configs", texts, section headers and empty states. Where they differ, this document and `functional_spec.md` are right, not the comps.
+
 ## Sidebar
 
-**Wide.** Today's look, with the new order. The items nested under Configs keep today's smaller size and the line on their left. When they're folded away, Configs has a small gray arrow at its right end. The arrow isn't a separate button: clicking anywhere on Configs opens Run Configs, and its items unfold.
+**Wide.** Today's look, with the new order. The items nested under Run Configs keep today's smaller size and the line on their left. When they're folded away, Run Configs has a small gray arrow at its right end. The arrow isn't a separate button: clicking anywhere on Run Configs opens its page, and its items unfold.
 
 **Narrow** (`narrow_sidebar`). One icon per item.
 
-- When you're inside Configs, its seven icons show under it in a thin rounded frame, slightly smaller. The frame does the job of the line in the wide sidebar.
+- When you're inside Run Configs, its seven icons show under it in a thin rounded frame, slightly smaller. The frame does the job of the line in the wide sidebar.
 - It replaces today's divider and the tiny "OPTIMIZE" label. Optimize gets its own icon, like every other item.
 - Every icon has its tooltip. Nested items use only their own name.
 
@@ -24,25 +26,28 @@ Two known differences from the comps: they leave out the first breadcrumb ("Run 
 
 **Short window.** When the list doesn't fit, the sidebar scrolls as a whole, as today. The bottom items never cover the list.
 
-**Icons.** Configs: the existing cube. Sub-Agents: a new one, three boxes in a small tree, in the same line style. The others keep theirs.
+**Icons.** Run Configs: the existing cube. Sub-Agents: a new one, three boxes in a small tree, in the same line style. The others keep theirs.
 
 ## Run Configs
 
 `run_configs`, `run_configs_no_scores`
 
-- Header: title, "Every way you've set up this task: its prompt, model, tools and skills.", "Read the Docs", and the blue "Create Run Config".
+- Header: title, "Saved configs for running your task: model, prompt, tools, and more.", "Read the Docs", and the blue "Create Run Config".
 - The chart's card, then the list, 24px apart. The chart's plot is 330px tall, so the list's title shows at 1440×900.
-- Without scores, the banner that Evals uses today takes the card's place, with the same chart drawing.
+- With two or more run configs but without scores, the banner that Evals uses today takes the card's place, with the same chart drawing.
+- With one run config, the list is alone on the page.
+- With none, the page has the empty state of the other pages under Run Configs, with the sidebar's icon and one blue button. The header has no button then.
 
 ## Optimize
 
 `optimize`, `optimize_new_task`
 
+- **Section headers:** both sections have the app's standard one, above their cards, with 16px between them.
 - **Harness Tuner section:** one card with a thin border and two columns, about 55% and 45%, with a line between them. Buttons sit at the bottom of each column, so they line up.
 - **Narrow** (under 1024px of page width, such as with the Assistant panel open on a small laptop): the columns stack, left one first, and the line between them turns horizontal.
-- **Steps:** a 24px circle, a title, one line of text, and a small button on the right when it's missing. Done: green circle with a check. Missing: outlined circle with its number.
+- **Steps:** a 24px circle, a title, one line of text, and a small button on the right when it's missing. The buttons have the same size. Done: green circle with a check. Missing: outlined circle with its number.
 - **Commands:** today's read-only text block, with the blue button under it at full width.
-- **Manual Tuning:** a grid of today's cards without the gray box behind them: four in a row when there's room, then two, then one. Cards in a row have the same height.
+- **Manual Tuning:** a grid of today's cards without the gray box behind them, and with their descriptions in the page's normal small text (`text-sm`): four in a row when there's room, then two, then one. Cards in a row have the same height.
 
 ### The experiment graphic
 
@@ -74,7 +79,7 @@ It's the one item that needs a designer's eye. It's in `visual_review.md`, next 
 
 ## Dataset
 
-`dataset`: a gray "Synthetic Data" button to the left of "Add Data".
+`dataset`: a gray "Generate Synthetic Data" button to the left of "Add Data". An empty dataset has neither in the header.
 
 ## Assistant
 
@@ -101,6 +106,8 @@ A is one link, and it removes the weak landing. C is worth another look if peopl
 | Element | Control |
 |---|---|
 | Page headers, breadcrumbs, header buttons | `AppPage` |
+| Headers of the sections on Optimize | `SettingsHeader` |
+| Run Configs without run configs | `Intro` |
 | Card shown before there are scores, banner on Evals | `Banner` |
 | Commands | `Output` |
 | Choices on Add Tools | `OptionList` |

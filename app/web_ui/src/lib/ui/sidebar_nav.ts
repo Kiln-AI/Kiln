@@ -35,7 +35,7 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
     href: () => "/",
   },
   {
-    label: "Configs",
+    label: "Run Configs",
     icon: CubeIcon,
     sections: [Section.RunConfigs],
     href: (project_id, task_id) =>

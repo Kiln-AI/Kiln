@@ -7,15 +7,9 @@ import {
   within,
 } from "@testing-library/svelte"
 import { tick } from "svelte"
-import { get } from "svelte/store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { ui_state } from "$lib/stores"
+import HarnessTunerCard from "./harness_tuner_card.svelte"
 import type { TunerReadiness } from "./tuner_readiness"
-
-const { mock_goto } = vi.hoisted(() => ({ mock_goto: vi.fn() }))
-vi.mock("$app/navigation", () => ({ goto: mock_goto }))
-
-const HarnessTunerCard = (await import("./harness_tuner_card.svelte")).default
 
 const COMMANDS =
   "uv tool install harness-tuner\n" +
@@ -34,7 +28,6 @@ function set_clipboard(clipboard: unknown) {
 
 beforeEach(() => {
   write_text.mockReset()
-  mock_goto.mockReset()
   set_clipboard({ writeText: write_text })
 })
 
@@ -52,11 +45,10 @@ function render_card(
   })
 }
 
-/** A step's mark, its text, and its button. Only a link has a place it goes. */
+/** A step's mark, its text, and the label, target and color of its button. */
 function step(index: number) {
   const item = screen.getAllByRole("listitem")[index]
-  const button =
-    within(item).queryByRole("link") ?? within(item).queryByRole("button")
+  const button = within(item).queryByRole("link")
   const is_done = within(item).queryByRole("img", { name: "Done" }) !== null
   return {
     mark: is_done ? "done" : item.firstElementChild?.textContent?.trim(),
@@ -71,8 +63,8 @@ function step(index: number) {
 
 const RUN_CONFIG_MISSING = {
   mark: "1",
-  text: "Run your task once, then save the setup.",
-  button: ["Run Task", null, "blue"],
+  text: "A config to start optimization from.",
+  button: ["Create Config", "/run_configs/p1/t1#create", "blue"],
 }
 const EVAL_DONE = {
   mark: "done",
@@ -98,9 +90,6 @@ function expect_commands() {
 
 function expect_steps_left(title: string) {
   expect(heading()).toBe(title)
-  expect(
-    screen.getByText("Then you'll get a command to start tuning this task."),
-  ).toBeTruthy()
   expect(commands()).toBeUndefined()
   expect(copy_button()).toBeNull()
 }
@@ -189,7 +178,7 @@ describe("HarnessTunerCard", () => {
     render_card()
     const docs = screen.getByRole("link", { name: "Docs & Demo" })
     expect(docs.getAttribute("href")).toBe(
-      "https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md",
+      "https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme",
     )
     expect(docs.getAttribute("target")).toBe("_blank")
   })
@@ -206,40 +195,6 @@ describe("HarnessTunerCard", () => {
       "/optimize/p1/t1/experiment_evolution",
     )
   })
-})
-
-describe("Run Task", () => {
-  async function click_run_task(selected: {
-    current_project_id: string
-    current_task_id: string
-  }) {
-    ui_state.set({ ...selected, selected_model: "openai/gpt" })
-    render_card({ start_from: null, evals: "ready" })
-    expect(get(ui_state)).toEqual({ ...selected, selected_model: "openai/gpt" })
-
-    let selected_on_arrival
-    mock_goto.mockImplementation(() => (selected_on_arrival = get(ui_state)))
-    await fireEvent.click(screen.getByRole("button", { name: "Run Task" }))
-    expect(mock_goto.mock.calls).toEqual([["/run"]])
-    return selected_on_arrival
-  }
-
-  it.each([
-    ["another task", "p1", "t2"],
-    ["a task of another project", "p2", "t2"],
-    ["this page's task", "p1", "t1"],
-  ])(
-    "opens Run on this page's task when %s is selected",
-    async (_, current_project_id, current_task_id) => {
-      expect(
-        await click_run_task({ current_project_id, current_task_id }),
-      ).toEqual({
-        current_project_id: "p1",
-        current_task_id: "t1",
-        selected_model: "openai/gpt",
-      })
-    },
-  )
 })
 
 describe("Copy Commands", () => {

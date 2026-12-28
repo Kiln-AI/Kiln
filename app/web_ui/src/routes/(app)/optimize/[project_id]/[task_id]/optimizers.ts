@@ -12,7 +12,7 @@ export interface Optimizer {
   on_click: () => void
 }
 
-/** The ways to tune by hand, in the order of the items under Configs. */
+/** The ways to tune by hand, in the order of the items under Run Configs. */
 export function get_optimizers(
   project_id: string,
   task_id: string,

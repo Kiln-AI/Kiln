@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures"
 import { FIRST_LOAD_TIMEOUT } from "./page_actions"
 
-// In order, so that Configs is unfolded when its items are clicked. Assistant is
-// last, because its page always has the wide sidebar.
+// In order, so that Run Configs is unfolded when its items are clicked.
+// Assistant is last, because its page always has the wide sidebar.
 const PAGE_OF_ITEM = [
-  { item: "Configs", heading: "Run Configs" },
+  { item: "Run Configs", heading: "Run Configs" },
   { item: "Prompts", heading: "Prompts" },
   { item: "Models", heading: "Model Library" },
   { item: "Tools", heading: "Tools" },

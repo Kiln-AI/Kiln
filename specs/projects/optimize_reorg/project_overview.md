@@ -32,34 +32,34 @@ This holds for every document and phase plan of this project.
 | Item | Opens | Change |
 |---|---|---|
 | Run | Run | None |
-| **Configs** | Run Configs | New item. Nested under it: Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search, Fine Tunes |
+| **Run Configs** | Run Configs | New item. Nested under it: Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search, Fine Tunes |
 | Evals | Evals | None |
 | Optimize | Optimize | Nothing is nested under it anymore |
 | Dataset | Dataset | Moves down. Synthetic Data moves in here, see below |
 | Assistant | Assistant | Moves to the bottom, above Settings |
 | Settings | Settings | None |
 
-- The items nested under Configs show while you're inside Configs, and fold away when you're elsewhere.
+- The items nested under Run Configs show while you're inside it, and fold away when you're elsewhere.
 - Compare has no sidebar item. People get to it from Run Configs and from Evals.
 - The narrow sidebar, which shows when the Assistant panel is open, follows the same structure. So does the slide-in menu in a small window.
-- "Configs" is only the sidebar label. Everywhere else the name stays "run config".
+- The sidebar says "Run Configs", like the page. Everywhere else the name stays "run config".
 - The Jobs and Update Available items stay.
 
 ## What moves
 
 | What | From | To |
 |---|---|---|
-| List of run configs, with its Compare and Create Run Config buttons | Optimize | Run Configs, the page that Configs opens |
+| List of run configs, with its Compare and Create Run Config buttons | Optimize | Run Configs |
 | Compare Metrics chart | Compare | Top of Run Configs, above the list |
-| The page of one run config, and Create Run Config | Under Optimize | Under Configs |
-| Prompts, Models, Tools, Skills, Docs & Search, Fine Tunes | Under Optimize | Under Configs |
-| List of Kiln tasks as tools, its add page and its detail page | Under Tools | Sub-Agents, under Configs |
+| The page of one run config, and Create Run Config | Under Optimize | Under Run Configs |
+| Prompts, Models, Tools, Skills, Docs & Search, Fine Tunes | Under Optimize | Under Run Configs |
+| List of Kiln tasks as tools, its add page and its detail page | Under Tools | Sub-Agents, under Run Configs |
 | Synthetic Data | Sidebar, under Optimize | A button at the top of Dataset |
 
 - **Sub-agents also stay in the Tools list and on Add Tools**, as today. Those entries open the Sub-Agents pages.
 - **Compare keeps everything else**: its filters, radar chart and table. The Compare banner stays on Evals only, and opens Run Configs (feature change 11).
 - **Paths move to match, and every old path redirects** to its new one, for good. A redirect keeps the query string. Old links live on in chats, reports, bookmarks and older Harness Tuner versions. Pages whose path is already at the top level (such as `/prompts`) keep it, and so does Compare.
-- **Breadcrumbs match the sidebar.** About 40 pages start with "Optimize" today. They start with "Run Configs" instead, the name of the page that Configs opens.
+- **Breadcrumbs match the sidebar.** About 40 pages start with "Optimize" today. They start with "Run Configs" instead.
 
 ## What gets a new name
 
@@ -92,7 +92,7 @@ The owner has approved every design here. Each one names its comp in `comps/new/
 - The top half is Harness Tuner.
   - Left: what the tuner is, the experiment graphic, and the two grey buttons.
   - Right: "Ready to Tune", with what the tuner will use, the commands, and "Copy Commands". When something is missing, the steps to set it up show there instead.
-- "Manual Tuning" is below, with one card for each of the seven items nested under Configs. The cards keep their score bars. There's no list of run configs.
+- "Manual Tuning" is below, with one card for each of the seven items nested under Run Configs. The cards keep their score bars. There's no list of run configs.
 
 ### Sub-Agents: `sub_agents.webp`, `add_sub_agent.webp`
 
@@ -118,10 +118,10 @@ This is the full list. The owner has approved all of them.
 |---|---|---|
 | 1 | Optimize | **The Harness Tuner section is new.** It says what the tuner is, and shows the commands to install and start it, with this project and task filled in |
 | 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the real Experiment Evolution page: small squares, colored by what changed (`CHANGE_KIND_COLORS` in `lib/utils/lineage/lineage_glyph.ts`) |
-| 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md) in a new window for now, with a `TODO` in the code to change it once there's a docs page. "View Experiment Evolution" shows only when at least one run config has a parent |
+| 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window for now, with a `TODO` in the code to change it once there's a docs page. "View Experiment Evolution" shows only when at least one run config has a parent |
 | 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section shows both as steps, with a button on each missing one, in place of the commands. Older versions of Harness Tuner send people here to create a run config |
 | 5 | Optimize | **"Add Tools" and "Add Sub-Agents" under Manual Tuning open the Tools and Sub-Agents pages in Kiln.** Today they open the docs site. The other five cards keep today's links |
-| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place, with the chart drawing that the banner on Evals uses |
+| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place, with the chart drawing that the banner on Evals uses. With one run config, that and the Compare button are hidden too. With none, the page only has an empty state that explains run configs and creates one |
 | 7 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
 | 8 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
 | 9 | Sub-Agents | **The list gets a Task column.** The API already returns it |

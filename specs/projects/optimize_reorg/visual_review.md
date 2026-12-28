@@ -7,14 +7,16 @@ The real changes that are easy to forget. A person looks at each one in the fina
 
 ## Sidebar
 
-- [ ] **Narrow sidebar**, with the Assistant panel open: the new items and order, and how the items under Configs show
+- [ ] **Narrow sidebar**, with the Assistant panel open: the new items and order, and how the items under Run Configs show
 - [ ] The slide-in menu in a small window
-- [ ] Configs unfolding and folding, also in a short window
+- [ ] Run Configs unfolding and folding, also in a short window
 
 ## Pages
 
 - [ ] Run Configs, with scores: the chart above the list
-- [ ] Run Configs, with fewer than two scored run configs: "Create an Eval" for a task with no evals, "Open Evals" for a task with some
+- [ ] Run Configs, for a new task: the empty state that explains run configs, with one button
+- [ ] Run Configs, with one run config: only the list, without a Compare button
+- [ ] Run Configs, with two or more run configs but fewer than two scored: "Create an Eval" for a task with no evals, "Open Evals" for a task with some
 - [ ] Compare, without the chart
 - [ ] Optimize, for a task that's ready to tune
 - [ ] Optimize, for a new task: **no run config and no eval**, so both setup steps show
@@ -25,7 +27,7 @@ The real changes that are easy to forget. A person looks at each one in the fina
 - [ ] The experiment graphic, next to the real Experiment Evolution page: same colors and style, and good enough to ship
 - [ ] Sub-Agents: the list, the empty list, and the add page
 - [ ] Add Tools, on a laptop screen and in a narrow window
-- [ ] Dataset, with the Synthetic Data button
+- [ ] Dataset, with the Generate Synthetic Data button, and an empty one without it in the header
 
 ## Easy to miss
 

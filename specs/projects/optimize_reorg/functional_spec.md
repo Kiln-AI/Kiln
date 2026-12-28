@@ -13,15 +13,15 @@ status: complete
 From top to bottom:
 
 1. Run
-2. Configs, with Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search and Fine Tunes nested under it
+2. Run Configs, with Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search and Fine Tunes nested under it
 3. Evals
 4. Optimize
 5. Dataset
 6. At the bottom: the progress widgets, App Update Available, Jobs, Assistant, Settings
 
-- **Configs opens Run Configs.**
-- **The nested items show** on Run Configs, on any page of a nested item, and on the pages under those. Everywhere else they're folded away, and Configs has a small arrow.
-- **One item is highlighted at a time.** On a page of a nested item, that item is highlighted and Configs isn't.
+- **Run Configs opens the page of that name.**
+- **The nested items show** on Run Configs, on any page of a nested item, and on the pages under those. Everywhere else they're folded away, and Run Configs has a small arrow.
+- **One item is highlighted at a time.** On a page of a nested item, that item is highlighted and Run Configs isn't.
 - **Synthetic Data pages** highlight Dataset.
 - **Compare** keeps today's highlight: Evals.
 - **The narrow sidebar** has the same items, order, folding and highlight. It shows icons, with the name in a tooltip. "App Update Available" stays a dot on Settings there.
@@ -55,7 +55,7 @@ Only pages whose place changed get a new path. The pages of Prompts, Models, Too
 
 ## Breadcrumbs
 
-- Every page nested under Configs that starts its breadcrumb with "Optimize" today starts it with **"Run Configs"** instead, and links there. That's about 40 pages. The rest of each breadcrumb stays.
+- Every page nested under Run Configs that starts its breadcrumb with "Optimize" today starts it with **"Run Configs"** instead, and links there. That's about 40 pages. The rest of each breadcrumb stays.
 - The page of one run config: Run Configs. Create Run Configuration keeps today's: Models or Prompts when you came from there, else none.
 - Experiment Evolution: Optimize.
 - Add Sub-Agent and one sub-agent: Run Configs, Sub-Agents.
@@ -65,12 +65,14 @@ Only pages whose place changed get a new path. The pages of Prompts, Models, Too
 
 ### Run Configs
 
+Title "Run Configs", subtitle "Saved configs for running your task: model, prompt, tools, and more."
+
 The chart, then the list.
 
 **The list** is today's list from Optimize, unchanged except for:
 
 - its title, "All Run Configs", and the text under it: "Compare run configs to find the best one. See experiment evolution."
-- Create Run Config, which moves to the page header as the main button, and opens the same dialog
+- Create Run Config, which moves to the page header as the main button, and opens the same dialog. "Create Config" on Optimize opens this page with that dialog open. Reload, Back and Forward don't open it again.
 - **[KNOWN FEATURE CHANGE 7]** 10 run configs can be selected, not 6. At 10, the count says "(max)" and the other checkboxes are off, as at 6 today.
 
 After you create a run config from Create Run Configuration or from Models, you land on Run Configs. That's where the list is.
@@ -83,7 +85,15 @@ After you create a run config from Create Run Configuration or from Models, you 
 
 The chosen axes and scales stay in the page's URL, with the same parameter names as today. Reloading or sharing the link keeps them.
 
-**[KNOWN FEATURE CHANGE 6]** What shows above the list:
+**[KNOWN FEATURE CHANGE 6]** What shows, by how many run configs the task has. It doesn't matter if they have scores:
+
+| Run configs | Shows |
+|---|---|
+| None | Only an empty state: "No Run Configs Yet", "A run config defines how your task runs: its model, prompt, tools, skills, and settings." and "Save multiple configs to compare them and find the best one for your task." Its button, "Create Run Config", opens the dialog, and takes the place of the one in the header |
+| One | The list, without its Compare button |
+| Two or more | The list, and what the next table says above it |
+
+While the run configs load, none of this shows. What shows above two or more:
 
 | State | Shows |
 |---|---|
@@ -107,27 +117,27 @@ Today's page without the chart. The filters, radar chart, table, dialogs, and wh
 
 Title "Optimize", subtitle "Make your agent better, cheaper or faster."
 
-**[KNOWN FEATURE CHANGES 1 to 4] The Harness Tuner section.** Left side:
+**[KNOWN FEATURE CHANGES 1 to 4] The Harness Tuner section.** Title "Kiln Harness Tuner", subtitle "Automatically optimize your agent." Left side:
 
-- "Kiln Harness Tuner", and "Improves your agent for you. It tunes tools, prompts, skills, model and settings together, and checks each change against your evals."
+- "Tunes tools, prompts, skills, model and settings together. Checks each change against your evals."
 - The experiment graphic. It's a picture, not a control.
-- "Docs & Demo": opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md) in a new window, until there's a docs page.
+- "Docs & Demo": opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window, until there's a docs page.
 - "View Experiment Evolution": shows only when at least one run config of the task has a parent that Experiment Evolution would draw a line to. So it never opens an empty page.
 
 Right side, by what Harness Tuner needs:
 
 | Step | Done when | Text when done | When missing |
 |---|---|---|---|
-| Run Configuration | The task has a run config | "Starts from {name}, your default." Without a default: "Starts from {name}, your newest." | "Run your task once, then save the setup." Button "Run Task" opens Run |
-| Eval With a Judge | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Open Evals" opens Evals |
+| Run Configuration | The task has a run config | "Starts from {name}, your default." Without a default: "Starts from {name}, your newest." | "A config to start optimization from." Button "Create Config" opens Run Configs with the "Create New Run Configuration" dialog open |
+| Create Eval | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Open Evals" opens Evals |
 
 These are Harness Tuner's own rules, except one: it also checks that Kiln can load each judge. The page doesn't. The tuner explains that itself when it starts.
 
 | State | Title | Below the steps |
 |---|---|---|
 | Both done | "Ready to Tune" | "Run in Your Terminal", the commands and "Copy Commands" |
-| One missing | "One Step Before You Can Tune" | "Then you'll get a command to start tuning this task." |
-| Both missing | "Two Steps Before You Can Tune" | The same |
+| One missing | "One Step Before You Can Tune" | Nothing |
+| Both missing | "Two Steps Before You Can Tune" | Nothing |
 | Evals or specs are loading | No title | A spinner in place of the right side. The rest of the page shows |
 | Evals or specs didn't load | "Ready to Tune", or "One Step…" without a run config | As above. The eval step says "Kiln couldn't check your evals. Harness Tuner checks them when it starts.", and never blocks the commands |
 
@@ -143,7 +153,7 @@ harness-tuner --project-id {p} --task-id {t}
 - "Copy Commands" copies both lines, then says "Copied" for two seconds. If the browser refuses, an error says so. The text can also be selected by hand.
 - An ID with any character other than letters, digits, `_`, `-` and `.` is quoted for the shell. IDs come from project files, which can be someone else's.
 
-**Manual Tuning.** Seven cards, in the order of the items under Configs, with today's texts and score bars:
+**Manual Tuning.** Seven cards, in the order of the items under Run Configs, with today's texts and score bars:
 
 | Card | Opens |
 |---|---|
@@ -174,7 +184,9 @@ Only its names and path change. Its empty state is titled "No Experiment Evoluti
 
 ### Dataset
 
-The header gets a "Synthetic Data" button, also when the dataset is empty. It's how you reach Synthetic Data now that it's not in the sidebar.
+- Subtitle "Browse past agent runs."
+- The header gets a "Generate Synthetic Data" button. It's how you reach Synthetic Data now that it's not in the sidebar. An empty dataset doesn't have it, because the empty state has a button of the same name that opens the same page.
+- The empty state says "To get started, generate some synthetic data or add data manually." under its title.
 
 ### Assistant
 

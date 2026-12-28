@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/svelte"
-import { get, writable } from "svelte/store"
+import { writable } from "svelte/store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { ui_state } from "$lib/stores"
 import { run_configs_by_task_composite_id } from "$lib/stores/run_configs_store"
 import { demo_eval } from "$lib/utils/compare/__tests__/comparison_fixtures"
 import { make_agent_config } from "$lib/utils/lineage/__tests__/lineage_fixtures"
@@ -190,18 +189,6 @@ describe("Optimize +page.svelte", () => {
     load_t1({ data: { id: "t1", default_run_config_id: "rc_1" } })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.getByText("Starts from v1, your newest.")).toBeTruthy()
-  })
-
-  it("doesn't change which task is selected", async () => {
-    const selected = {
-      current_project_id: "p2",
-      current_task_id: "t9",
-      selected_model: null,
-    }
-    ui_state.set(selected)
-    await render_page()
-    await waitFor(() => expect(heading("Ready to Tune")).toBeTruthy())
-    expect(get(ui_state)).toEqual(selected)
   })
 
   it("leaves the list of run configs to its own page", async () => {

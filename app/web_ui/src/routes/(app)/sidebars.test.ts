@@ -93,10 +93,10 @@ afterEach(() => {
 })
 
 describe.each(["wide", "narrow"] as const)("the %s sidebar", (sidebar) => {
-  it("shows the items under Configs inside Configs", () => {
+  it("shows the items under Run Configs inside Run Configs", () => {
     expect(item_names(render_sidebar(sidebar, "/run_configs/p1/t1"))).toEqual([
       "Run",
-      "Configs",
+      "Run Configs",
       ...NESTED_ITEMS,
       "Evals",
       "Optimize",
@@ -108,7 +108,7 @@ describe.each(["wide", "narrow"] as const)("the %s sidebar", (sidebar) => {
   it("folds them away elsewhere", () => {
     expect(item_names(render_sidebar(sidebar, "/optimize/p1/t1"))).toEqual([
       "Run",
-      "Configs",
+      "Run Configs",
       "Evals",
       "Optimize",
       "Dataset",
@@ -116,7 +116,7 @@ describe.each(["wide", "narrow"] as const)("the %s sidebar", (sidebar) => {
     ])
   })
 
-  it("unfolds them when you go to Configs", async () => {
+  it("unfolds them when you go to Run Configs", async () => {
     const rendered = render_sidebar(sidebar, "/run")
     expect(within(rendered).queryByRole("link", { name: "Skills" })).toBeNull()
 
@@ -130,8 +130,8 @@ describe.each(["wide", "narrow"] as const)("the %s sidebar", (sidebar) => {
 
   it.each([
     ["/run", "Run"],
-    ["/run_configs/p1/t1", "Configs"],
-    ["/run_configs/p1/t1/rc1", "Configs"],
+    ["/run_configs/p1/t1", "Run Configs"],
+    ["/run_configs/p1/t1/rc1", "Run Configs"],
     ["/prompts/p1/t1", "Prompts"],
     ["/models", "Models"],
     ["/tools/p1/add_tools", "Tools"],
@@ -158,16 +158,16 @@ describe.each(["wide", "narrow"] as const)("the %s sidebar", (sidebar) => {
     const rendered = render_sidebar(sidebar, "/run_configs/p1/t1")
     const href_of = (name: string) =>
       within(rendered).getByRole("link", { name }).getAttribute("href")
-    expect(href_of("Configs")).toBe("/run_configs/p1/t1")
+    expect(href_of("Run Configs")).toBe("/run_configs/p1/t1")
     expect(href_of("Sub-Agents")).toBe("/sub_agents/p1")
     expect(href_of("Dataset")).toBe("/dataset/p1/t1")
   })
 })
 
 describe("the wide sidebar", () => {
-  it("shows an arrow on Configs only while it's folded", async () => {
+  it("shows an arrow on Run Configs only while it's folded", async () => {
     const rendered = render_sidebar("wide", "/run")
-    const configs = within(rendered).getByRole("link", { name: "Configs" })
+    const configs = within(rendered).getByRole("link", { name: "Run Configs" })
     expect(within(rendered).getAllByTestId("folded-arrow")).toHaveLength(1)
     expect(within(configs).getByTestId("folded-arrow")).not.toBeNull()
 

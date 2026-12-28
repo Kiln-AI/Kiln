@@ -17,16 +17,17 @@
   <div class="cards">
     <div class="grid gap-4">
       {#each get_optimizers(project_id, task_id) as { title, description, metrics, on_click }}
+        <!-- Some versions of Safari align a button's children to its start, which
+             leaves the score bars no width. `items-stretch` prevents that, and
+             `min-w-2` keeps them visible if it doesn't. -->
         <button
           type="button"
-          class="card card-bordered border-base-300 shadow-md hover:shadow-lg hover:border-primary/50 transition-all duration-200 p-4 text-left"
+          class="card card-bordered border-base-300 shadow-md hover:shadow-lg hover:border-primary/50 transition-all duration-200 items-stretch p-4 text-left"
           aria-label={title}
           on:click={on_click}
         >
           <span class="text-base font-medium">{title}</span>
-          <span class="mb-4 text-xs leading-relaxed text-gray-500"
-            >{description}</span
-          >
+          <span class="mb-4 mt-0.5 text-sm text-gray-500">{description}</span>
           <span class="mt-auto flex flex-col gap-2">
             {#each Object.entries(metrics) as [label, score]}
               <span class="flex items-center gap-3">
@@ -35,7 +36,7 @@
                 <span class="flex grow gap-1.5">
                   {#each { length: MAX_SCORE } as _, i}
                     <span
-                      class="h-2 flex-1 rounded-full {i < score
+                      class="h-2 min-w-2 flex-1 rounded-full {i < score
                         ? 'bg-secondary'
                         : 'bg-gray-200'}"
                     ></span>

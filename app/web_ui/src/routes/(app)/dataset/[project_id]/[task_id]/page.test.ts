@@ -160,7 +160,7 @@ describe("dataset +page.svelte", () => {
     await settle()
 
     const [synthetic_data, add_data] = getAllByRole("button")
-    expect(synthetic_data.textContent?.trim()).toBe("Synthetic Data")
+    expect(synthetic_data.textContent?.trim()).toBe("Generate Synthetic Data")
     expect(add_data.textContent?.trim()).toBe("Add Data")
 
     await fireEvent.click(synthetic_data)
@@ -169,13 +169,30 @@ describe("dataset +page.svelte", () => {
     expect(mockGoto).toHaveBeenLastCalledWith("/dataset/proj1/task1/add_data")
   })
 
-  it("keeps Synthetic Data in the header of an empty dataset", async () => {
+  it("leaves both to the empty state when there's no data", async () => {
     const { getByRole, queryByRole } = render(Page)
     await settle()
+    expect(queryByRole("button")).toBeNull()
+
     resolve_summaries({ data: [], error: null })
     await settle()
 
-    expect(getByRole("button", { name: "Synthetic Data" })).not.toBeNull()
-    expect(queryByRole("button", { name: "Add Data" })).toBeNull()
+    expect(queryByRole("button")).toBeNull()
+    const href_of = (name: string) =>
+      getByRole("link", { name }).getAttribute("href")
+    expect(href_of("Generate Synthetic Data")).toBe("/generate/proj1/task1")
+    expect(href_of("Manually Add Data")).toBe("/dataset/proj1/task1/add_data")
+  })
+
+  it("still opens Synthetic Data when the run summaries fail", async () => {
+    const { getByRole } = render(Page)
+    await settle()
+    resolve_summaries({ data: null, error: { message: "Broken file" } })
+    await settle()
+
+    await fireEvent.click(
+      getByRole("button", { name: "Generate Synthetic Data" }),
+    )
+    expect(mockGoto).toHaveBeenLastCalledWith("/generate/proj1/task1")
   })
 })

@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest"
 import {
   add_sub_agent_link,
   compare_run_configs_link,
+  CREATE_RUN_CONFIG_HASH,
+  create_run_config_dialog_link,
   create_run_config_link,
   experiment_lineage_link,
   prompt_link,
@@ -245,6 +247,12 @@ describe("run config links", () => {
     expect(run_config_link("p1", "t1", "rc_1")).toBe("/run_configs/p1/t1/rc_1")
   })
 
+  it("links to the dialog that creates one, on the list's page", () => {
+    expect(create_run_config_dialog_link("p1", "t1")).toBe(
+      `/run_configs/p1/t1${CREATE_RUN_CONFIG_HASH}`,
+    )
+  })
+
   it("links to the create page, with the parameters that have a value", () => {
     expect(create_run_config_link("p1", "t1")).toBe("/run_configs/p1/t1/create")
     expect(
@@ -279,7 +287,7 @@ describe("run config links", () => {
     )
   })
 
-  it("makes the breadcrumb of the pages under Configs", () => {
+  it("makes the breadcrumb of the pages under Run Configs", () => {
     expect(run_configs_breadcrumb("p1", "t1")).toEqual({
       label: "Run Configs",
       href: "/run_configs/p1/t1",

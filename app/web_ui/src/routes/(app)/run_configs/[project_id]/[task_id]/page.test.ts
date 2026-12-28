@@ -11,6 +11,7 @@ import { tick } from "svelte"
 import { get, writable } from "svelte/store"
 import { get_task_composite_id } from "$lib/stores"
 import { run_configs_by_task_composite_id } from "$lib/stores/run_configs_store"
+import { create_run_config_dialog_link } from "$lib/utils/link_builder"
 import { make_agent_config } from "$lib/utils/lineage/__tests__/lineage_fixtures"
 import {
   all_scores,
@@ -21,9 +22,18 @@ import {
   SPECS,
 } from "./__tests__/overview_fixtures"
 
-const { mockGet, mockGoto, mockLoadTask, stores } = vi.hoisted(() => ({
+const {
+  mockAgentInfo,
+  mockGet,
+  mockGoto,
+  mockLoadRunConfigs,
+  mockLoadTask,
+  stores,
+} = vi.hoisted(() => ({
+  mockAgentInfo: vi.fn(),
   mockGet: vi.fn(),
   mockGoto: vi.fn(),
+  mockLoadRunConfigs: vi.fn(),
   mockLoadTask: vi.fn(),
   // Filled in below: a store can't be created before the imports have run.
   stores: {} as { page: unknown },
@@ -56,7 +66,7 @@ vi.mock("$lib/components/compare/compare_metrics_chart.svelte", async () => ({
     await import("$lib/components/compare/__tests__/metrics_chart_stub.svelte")
   ).default,
 }))
-vi.mock("$lib/agent", () => ({ agentInfo: { set: vi.fn() } }))
+vi.mock("$lib/agent", () => ({ agentInfo: { set: mockAgentInfo } }))
 vi.mock("$lib/stores", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/stores")>()),
   load_task: mockLoadTask,
@@ -69,7 +79,7 @@ vi.mock("$lib/stores/prompts_store", async (importOriginal) => ({
 }))
 vi.mock("$lib/stores/run_configs_store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/stores/run_configs_store")>()),
-  load_task_run_configs: vi.fn().mockResolvedValue(undefined),
+  load_task_run_configs: mockLoadRunConfigs,
 }))
 vi.mock(
   "$lib/ui/run_config_component/create_new_run_config_dialog.svelte",
@@ -85,6 +95,29 @@ vi.mock(
 const Page = (await import("./+page.svelte")).default
 
 const LINEAGE_PATH = "/optimize/proj1/task1/experiment_evolution"
+const LIST_PATH = "/run_configs/proj1/task1"
+
+function open_url(href: string) {
+  const url = new URL(href, "http://localhost")
+  const [, , project_id, task_id] = url.pathname.split("/")
+  page.set({ params: { project_id, task_id }, url })
+}
+const path_shown = () => get(page).url.href.replace("http://localhost", "")
+
+const button = (name: string) =>
+  screen.getByRole<HTMLButtonElement>("button", { name })
+const list_heading = () =>
+  screen.queryByRole("heading", { name: "All Run Configs" })
+const dialog_shown = () =>
+  screen.getByTestId("create-new-run-config-dialog-stub").dataset.shown
+
+function set_run_configs(...ids: string[]) {
+  run_configs_by_task_composite_id.set({
+    [get_task_composite_id("proj1", "task1")]: ids.map((id) =>
+      make_agent_config({ id, name: `Config ${id}` }),
+    ),
+  })
+}
 
 let respond: Record<string, () => unknown>
 
@@ -100,6 +133,8 @@ beforeEach(() => {
   }
   mockGet.mockReset()
   mockGet.mockImplementation(async (path: string) => respond[path]?.())
+  mockLoadRunConfigs.mockReset()
+  mockLoadRunConfigs.mockResolvedValue(undefined)
 })
 
 async function render_page() {
@@ -126,11 +161,7 @@ describe("Run Configs +page.svelte entry points to Experiment Evolution", () => 
     mockGoto.mockReset()
     mockLoadTask.mockReset()
     mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
-    run_configs_by_task_composite_id.set({
-      [get_task_composite_id("proj1", "task1")]: [
-        make_agent_config({ id: "rc_1", name: "Gusty Forest" }),
-      ],
-    })
+    set_run_configs("rc_1")
   })
 
   afterEach(() => {
@@ -149,6 +180,7 @@ describe("Run Configs +page.svelte entry points to Experiment Evolution", () => 
   })
 
   it("keeps the subtitle link in select mode", async () => {
+    set_run_configs("rc_1", "rc_2")
     await render_page()
 
     await fireEvent.click(screen.getByRole("button", { name: "Compare" }))
@@ -181,11 +213,7 @@ describe("Run Configs +page.svelte", () => {
     mockGoto.mockReset()
     mockLoadTask.mockReset()
     mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
-    run_configs_by_task_composite_id.set({
-      [get_task_composite_id("proj1", "task1")]: RUN_CONFIG_IDS.map((id) =>
-        make_agent_config({ id, name: `Config ${id}` }),
-      ),
-    })
+    set_run_configs(...RUN_CONFIG_IDS)
   })
 
   afterEach(() => {
@@ -193,12 +221,8 @@ describe("Run Configs +page.svelte", () => {
     run_configs_by_task_composite_id.set({})
   })
 
-  const button = (name: string) =>
-    screen.getByRole<HTMLButtonElement>("button", { name })
   const click_row = (id: string) =>
     fireEvent.click(screen.getByText(`Config ${id}`))
-  const dialog_shown = () =>
-    screen.getByTestId("create-new-run-config-dialog-stub").dataset.shown
 
   it("shows the list, without the ways to optimize", async () => {
     await render_page()
@@ -258,6 +282,184 @@ describe("Run Configs +page.svelte", () => {
   })
 })
 
+describe("what Run Configs shows, by how many the task has", () => {
+  beforeEach(() => {
+    mockGoto.mockReset()
+    mockAgentInfo.mockReset()
+    mockLoadTask.mockReset()
+    mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
+    respond[BATCH_SCORES] = () => ({ data: {} })
+  })
+
+  afterEach(() => {
+    cleanup()
+    run_configs_by_task_composite_id.set({})
+  })
+
+  const EMPTY_STATE = "No Run Configs Yet"
+  /** Each part of the page that depends on the number, and whether it's shown. */
+  const parts = () => ({
+    empty_state: screen.queryByText(EMPTY_STATE) !== null,
+    list: list_heading() !== null,
+    compare: screen.queryByRole("button", { name: "Compare" }) !== null,
+    overview:
+      screen.queryByText(/^Compare (Your Run Configs|Overview)$/) !== null,
+  })
+  const NOTHING = {
+    empty_state: false,
+    list: false,
+    compare: false,
+    overview: false,
+  }
+  const assistant_context = (): string =>
+    mockAgentInfo.mock.lastCall![0].description
+
+  it("explains run configs when there are none, with one button", async () => {
+    set_run_configs()
+    await render_page()
+    expect(parts()).toEqual({ ...NOTHING, empty_state: true })
+    expect(assistant_context()).not.toMatch(/list|chart|compare/i)
+
+    expect(
+      screen.getAllByRole("button").map((shown) => shown.textContent?.trim()),
+    ).toEqual(["Create Run Config"])
+    await fireEvent.click(button("Create Run Config"))
+    expect(dialog_shown()).toBe("true")
+  })
+
+  it("shows only the list when there's one", async () => {
+    set_run_configs("rc_1")
+    await render_page()
+    expect(parts()).toEqual({ ...NOTHING, list: true })
+    expect(button("Create Run Config")).toBeTruthy()
+    expect(assistant_context()).toMatch(/list/i)
+    expect(assistant_context()).not.toMatch(/chart|compare/i)
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  it("compares them once there are two, with or without scores", async () => {
+    set_run_configs("rc_1", "rc_2")
+    await render_page()
+    expect(parts()).toEqual({
+      empty_state: false,
+      list: true,
+      compare: true,
+      overview: true,
+    })
+    expect(assistant_context()).toMatch(/list.*chart.*compare/i)
+  })
+
+  it("shows the list as soon as the first one is created", async () => {
+    set_run_configs()
+    await render_page()
+    await fireEvent.click(button("Create Run Config"))
+    set_run_configs("rc_1")
+    await tick()
+    expect(parts()).toEqual({ ...NOTHING, list: true })
+    expect(screen.getByText("Config rc_1")).toBeTruthy()
+  })
+
+  it.each([
+    ["none", []],
+    ["one", ["rc_1"]],
+  ])("shows nothing until they load, when there's %s", async (_, ids) => {
+    let run_configs_loaded: () => void = () => {}
+    mockLoadRunConfigs.mockReturnValue(
+      new Promise<void>((resolve) => (run_configs_loaded = resolve)),
+    )
+    await render_page()
+    expect(parts()).toEqual(NOTHING)
+    expect(assistant_context()).not.toMatch(/none|list/i)
+
+    set_run_configs(...ids)
+    await tick()
+    expect(parts()).toEqual(NOTHING)
+    run_configs_loaded()
+    await waitFor(() => expect(parts()).not.toEqual(NOTHING))
+  })
+
+  it("shows only the error when they can't load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    mockLoadRunConfigs.mockRejectedValue(new Error("Broken file"))
+    await render_page()
+    expect(screen.getByText(/Broken file/)).toBeTruthy()
+    expect(parts()).toEqual(NOTHING)
+    vi.restoreAllMocks()
+  })
+})
+
+describe("the link that opens the dialog on Run Configs", () => {
+  beforeEach(() => {
+    mockLoadTask.mockReset()
+    mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
+    mockGoto.mockReset()
+    mockGoto.mockImplementation((href: string) => open_url(href))
+    set_run_configs()
+  })
+
+  afterEach(() => {
+    cleanup()
+    run_configs_by_task_composite_id.set({})
+    open_url(LIST_PATH)
+  })
+
+  const LINK = create_run_config_dialog_link("proj1", "task1")
+
+  it.each([
+    ["none", []],
+    ["one", ["rc_1"]],
+  ])("opens it when the task has %s", async (_, ids) => {
+    set_run_configs(...ids)
+    open_url(LINK)
+    await render_page()
+    expect(dialog_shown()).toBe("true")
+  })
+
+  it("waits for the task to load", async () => {
+    let task_loaded: (task: unknown) => void = () => {}
+    mockLoadTask.mockReturnValue(
+      new Promise((resolve) => (task_loaded = resolve)),
+    )
+    open_url(LINK)
+    await render_page()
+    expect(dialog_shown()).toBe("false")
+    expect(path_shown()).toBe(LINK)
+
+    task_loaded({ id: "task1", name: "Support Bot" })
+    await waitFor(() => expect(dialog_shown()).toBe("true"))
+  })
+
+  it("leaves the URL, so that a reload doesn't open it again", async () => {
+    open_url(LINK)
+    await render_page()
+    expect(mockGoto.mock.calls).toEqual([
+      [LIST_PATH, { replaceState: true, noScroll: true, keepFocus: true }],
+    ])
+    expect(path_shown()).toBe(LIST_PATH)
+
+    cleanup()
+    await render_page()
+    expect(dialog_shown()).toBe("false")
+  })
+
+  it("keeps the chart's metrics and scales in the URL", async () => {
+    const chart_state = "?x_axis=all_evals&y_scale=log"
+    open_url(LINK.replace("#", `${chart_state}#`))
+    await render_page()
+    expect(dialog_shown()).toBe("true")
+    expect(path_shown()).toBe(`${LIST_PATH}${chart_state}`)
+  })
+
+  it("opens it on a page that's already open", async () => {
+    await render_page()
+    expect(dialog_shown()).toBe("false")
+    open_url(LINK)
+    await tick()
+    expect(dialog_shown()).toBe("true")
+    expect(path_shown()).toBe(LIST_PATH)
+  })
+})
+
 describe("the Compare Overview chart on Run Configs", () => {
   const ALL_EVALS_BY_COST = { x_axis: "usage:mean_cost", y_axis: "all_evals" }
 
@@ -288,11 +490,6 @@ describe("the Compare Overview chart on Run Configs", () => {
     open_url("/run_configs/proj1/task1")
   })
 
-  function open_url(href: string) {
-    const url = new URL(href, "http://localhost")
-    const [, , project_id, task_id] = url.pathname.split("/")
-    page.set({ params: { project_id, task_id }, url })
-  }
   const url_state = () => Object.fromEntries(get(page).url.searchParams)
   const chart = () => ({ ...screen.getByTestId("metrics-stub").dataset })
   const axis = (name: "X Axis" | "Y Axis") =>
@@ -301,7 +498,6 @@ describe("the Compare Overview chart on Run Configs", () => {
     screen.getByRole<HTMLInputElement>("checkbox", {
       name: `Log scale, ${name}`,
     })
-  const heading = () => screen.getByRole("heading", { name: "All Run Configs" })
 
   async function open_chart(query = "") {
     open_url(`/run_configs/proj1/task1${query}`)
@@ -329,7 +525,9 @@ describe("the Compare Overview chart on Run Configs", () => {
       points: "rc_1,rc_2,rc_3",
     })
     expect(
-      screen.getByTestId("metrics-stub").compareDocumentPosition(heading()) &
+      screen
+        .getByTestId("metrics-stub")
+        .compareDocumentPosition(list_heading()!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
@@ -338,7 +536,7 @@ describe("the Compare Overview chart on Run Configs", () => {
     respond[EVALS] = () => ({ error: { message: "Broken eval" } })
     render(Page)
     expect(await screen.findByText("Could not load the evals.")).toBeTruthy()
-    expect(heading()).toBeTruthy()
+    expect(list_heading()).toBeTruthy()
     expect(screen.getByText("Config rc_1")).toBeTruthy()
   })
 

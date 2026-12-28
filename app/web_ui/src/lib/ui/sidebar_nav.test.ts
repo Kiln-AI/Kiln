@@ -63,9 +63,12 @@ describe("is_open", () => {
     Section.Skills,
     Section.Documents,
     Section.FineTune,
-  ])("opens Configs on its own pages and its children's (%i)", (section) => {
-    expect(is_open(item_named("Configs"), section)).toBe(true)
-  })
+  ])(
+    "opens Run Configs on its own pages and its children's (%i)",
+    (section) => {
+      expect(is_open(item_named("Run Configs"), section)).toBe(true)
+    },
+  )
 
   it.each([
     Section.Run,
@@ -76,8 +79,8 @@ describe("is_open", () => {
     Section.Assistant,
     Section.Settings,
     Section.None,
-  ])("closes Configs everywhere else (%i)", (section) => {
-    expect(is_open(item_named("Configs"), section)).toBe(false)
+  ])("closes Run Configs everywhere else (%i)", (section) => {
+    expect(is_open(item_named("Run Configs"), section)).toBe(false)
   })
 
   it("never opens an item without children", () => {
@@ -88,7 +91,7 @@ describe("is_open", () => {
 describe("the items' links", () => {
   it.each([
     ["Run", "/"],
-    ["Configs", "/run_configs/p1/t1"],
+    ["Run Configs", "/run_configs/p1/t1"],
     ["Prompts", "/prompts/p1/t1"],
     ["Models", "/models"],
     ["Tools", "/tools/p1"],

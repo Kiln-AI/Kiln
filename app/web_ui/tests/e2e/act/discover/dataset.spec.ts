@@ -20,6 +20,7 @@ generate synthetic data.
 - The empty state message is visible.
 - "Manually Add Data" link is visible and points to the add_data route.
 - "Generate Synthetic Data" link is visible and points to the generate route.
+- The header has neither button.
 */
 test("dataset list page shows empty state when no data exists", async ({
   page,
@@ -48,6 +49,10 @@ test("dataset list page shows empty state when no data exists", async ({
     "href",
     `/generate/${project.id}/${task.id}`,
   )
+  await expect(
+    page.getByRole("button", { name: "Generate Synthetic Data" }),
+  ).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Add Data" })).toHaveCount(0)
 })
 
 /* @act
@@ -63,12 +68,12 @@ column headers and the run data is visible in the table.
 ## Hints
 - Seed a run via POST /api/projects/:pid/tasks/:tid/runs with input, output, model_name, model_provider, tags.
 - Table column headers: Rating, Repair State, Source, Model, Created At, Input Preview, Output Preview, Tags.
-- The "Add Data" action button appears when data exists.
+- The "Generate Synthetic Data" and "Add Data" buttons appear in the header when data exists.
 
 ## Assertions
 - The table is visible with correct column headers.
 - The seeded run's input preview and output preview are visible in the table.
-- The "Add Data" button is visible.
+- The "Generate Synthetic Data" and "Add Data" buttons are visible.
 */
 test("dataset list page shows table with seeded run data", async ({
   page,
@@ -119,7 +124,10 @@ test("dataset list page shows table with seeded run data", async ({
   await expect(page.getByText("Test input for dataset")).toBeVisible()
   await expect(page.getByText("Test output for dataset")).toBeVisible()
 
-  // Verify "Add Data" button appears
+  // Verify the header's buttons appear
+  await expect(
+    page.getByRole("button", { name: "Generate Synthetic Data" }),
+  ).toBeVisible()
   await expect(page.getByRole("button", { name: "Add Data" })).toBeVisible()
 })
 

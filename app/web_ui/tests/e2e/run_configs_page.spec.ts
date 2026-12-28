@@ -71,7 +71,7 @@ test("Compare Overview on Run Configs opens on the core evals by cost, and keeps
   await expectAllEvalsByLatency()
 })
 
-test("Run Configs asks for an eval until run configs have scores, then shows the chart", async ({
+test("Run Configs asks for an eval until two run configs have scores, then shows the chart", async ({
   page,
   apiRequest,
   registeredUser,
@@ -83,6 +83,24 @@ test("Run Configs asks for an eval until run configs have scores, then shows the
     name: "Scatter chart of Avg Score, Evals Tagged core by Avg Cost.",
   })
   const createAnEval = page.getByRole("link", { name: "Create an Eval" })
+  for (const name of ["First", "Second"]) {
+    const response = await apiRequest.post(
+      `/api/projects/${project.id}/tasks/${task.id}/run_configs`,
+      {
+        data: {
+          name,
+          run_config_properties: {
+            type: "kiln_agent",
+            model_name: "gpt_4o",
+            model_provider_name: "openai",
+            prompt_id: "simple_prompt_builder",
+            structured_output_mode: "default",
+          },
+        },
+      },
+    )
+    expect(response.ok(), `POST run config ${name}`).toBeTruthy()
+  }
 
   await page.goto(`/run_configs/${project.id}/${task.id}`)
   await expect(createAnEval).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT })
@@ -94,7 +112,7 @@ test("Run Configs asks for an eval until run configs have scores, then shows the
   })
 
   await seedEvalResults(apiRequest, project.id, task.id)
-  await page.getByRole("link", { name: "Configs", exact: true }).click()
+  await page.getByRole("link", { name: "Run Configs", exact: true }).click()
 
   await expect(chart).toBeVisible()
   await expect(createAnEval).toHaveCount(0)

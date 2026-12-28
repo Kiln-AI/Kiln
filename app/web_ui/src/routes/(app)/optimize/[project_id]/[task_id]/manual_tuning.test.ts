@@ -26,7 +26,7 @@ const render_cards = () =>
   render(ManualTuning, { props: { project_id: "p1", task_id: "t1" } })
 
 describe("ManualTuning", () => {
-  it("has a card for each item under Configs, in the same order", () => {
+  it("has a card for each item under Run Configs, in the same order", () => {
     render_cards()
     expect(screen.getByRole("heading", { name: "Manual Tuning" })).toBeTruthy()
     expect(

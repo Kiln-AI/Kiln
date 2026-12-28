@@ -71,7 +71,7 @@ sub_agent_link(project_id, tool_server_id): string
 - Compare's breadcrumb accepts `run_configs` and `optimize`.
 - `from=optimize` on Prompts and Skills isn't a link to Optimize. `prompt_form.svelte` and `skill_form.svelte` test for that exact value. Don't change it.
 
-Breadcrumbs: `run_configs_breadcrumb(project_id, task_id)` in the same file returns `{ label: "Run Configs", href }`, and replaces the written-out "Optimize" entry on every page under Configs. Pages without a task in their path keep passing `$ui_state.current_task_id`.
+Breadcrumbs: `run_configs_breadcrumb(project_id, task_id)` in the same file returns `{ label: "Run Configs", href }`, and replaces the written-out "Optimize" entry on every page under Run Configs. Pages without a task in their path keep passing `$ui_state.current_task_id`.
 
 Callers that need a new link, besides breadcrumbs: `run_config_summary.svelte`, `tools_selector.svelte`, `trace/tool_call.svelte`, `skill_form.svelte`, `prompt_form.svelte`, the Prompts list, Models, the graph page's empty state, the clone actions on both detail pages, the Tools list, and Add Tools.
 
@@ -92,7 +92,7 @@ export type SidebarItem = {
   children?: SidebarItem[]
 }
 
-export const SIDEBAR_ITEMS: SidebarItem[]   // Run, Configs, Evals, Optimize, Dataset
+export const SIDEBAR_ITEMS: SidebarItem[]   // Run, Run Configs, Evals, Optimize, Dataset
 export const ASSISTANT_ITEM: SidebarItem
 
 /** Which section a page is in, by the start of its path. */
@@ -183,14 +183,14 @@ export function tuner_readiness(
 
 **The graphic** uses the graph page's own parts, so it can't drift from it: `LineageGlyph` draws the squares, `join_edge_paths` the curves, and `CHANGE_KIND_COLORS` the colors. `lineage_glyph.svelte` moves to `lib/components/lineage/`, because two pages use it. The positions are a fixed list in the file. It's an inline SVG with `role="img"` and one label.
 
-**The docs link** is a constant with the README's URL (`https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md`) and a `TODO` comment to change it once there's a docs page. The Debug Detector check fails on a `TODO`, so it has to be settled before the merge: put in the docs page's URL, or take the comment out.
+**The docs link** is a constant with the README's URL (`https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme`) and a `TODO` comment to change it once there's a docs page. The Debug Detector check fails on a `TODO`, so it has to be settled before the merge: put in the docs page's URL, or take the comment out.
 
 ## Sub-Agents, Add Tools, Dataset, Assistant
 
 - **Sub-Agents:** new texts, breadcrumbs and links in the moved files, and the Task column from `task_name`, which `KilnTaskToolDescription` already has.
 - **The tool picker's group** is named by the API: `set_name` in `app/desktop/studio_server/tool_api.py`. `empty_group_label` in `tools_selector.svelte` must be the same text. Both change to "Kiln Tasks as Sub-Agents" in one commit.
 - **Add Tools:** two `OptionList`s and the example bar replace `FeatureCarousel` and `KilnSection`. The example data and handlers stay in the page. `FeatureCarousel` stays, because Add Search Tool uses it.
-- **Dataset:** one more entry in `action_buttons`, outside the test for an empty dataset. The main Synthetic Data page gets a breadcrumb.
+- **Dataset:** one more entry in `action_buttons`, hidden while the dataset loads and when it's empty. The main Synthetic Data page gets a breadcrumb.
 - **Assistant:** `connect_agent_hint.svelte` in `lib/ui/kiln_copilot/` is the one line of text. `chat_welcome.svelte` shows it, and so does `assistant_pro_required.svelte`. For the second, `CopilotRequiredCard` gets a slot under its buttons, which is empty for its other users. That's a change to a shared control, so it needs its own commit.
 
 ## Harness Tuner
@@ -223,7 +223,7 @@ Follow the `knowledge-maintenance` skill. 14 files under `references/knowledge/`
 | `link_builder` | Each new function, IDs with `/`, `%` and `::`, optional parameters, Compare without run configs |
 | Each redirect | Its `load` throws a 308 to the new path with the query string. One table for all seven |
 | `section_of` | The start of every path, `/run` against `/run_configs`, Synthetic Data, unknown paths |
-| Both sidebars | The same labels in the same order. Folded and unfolded. The highlight on a nested page. Configs isn't highlighted with its child |
+| Both sidebars | The same labels in the same order. Folded and unfolded. The highlight on a nested page. Run Configs isn't highlighted with its child |
 | `scored_run_config_count` | None, one, two on different evals, a half-run eval, only cost |
 | Run Configs overview | The four states, a failed run config, Retry, a new run config, a task switch |
 | Chart URL | Moved from Compare's tests, with the page's reload test |

@@ -1,4 +1,12 @@
+import type { Page } from "@playwright/test"
 import { test, expect } from "../../fixtures"
+import { pick } from "../../page_actions"
+
+/** Closed dialogs stay in the page's layout, so only [open] tells. */
+const create_dialog = (page: Page) =>
+  page
+    .locator("dialog[open]")
+    .filter({ hasText: "Create New Run Configuration" })
 
 test.describe("Optimize and run configs", () => {
   /* @act
@@ -13,13 +21,14 @@ test.describe("Optimize and run configs", () => {
   ## Hints
   - Route is /optimize/{project_id}/{task_id}
   - Page title is "Optimize"
-  - "Run Task" is a button, and "Create Eval" is a link that looks like one
+  - "Create Config" and "Create Eval" are links that look like buttons
   - The cards under "Manual Tuning" are buttons
 
   ## Assertions
   - Page heading "Optimize" is visible.
   - "Two Steps Before You Can Tune" heading is visible.
-  - "Run Task" is visible, and "Create Eval" links to the Create Eval page.
+  - "Create Config" links to the dialog on Run Configs, and "Create Eval" to the
+    Create Eval page.
   - "Copy Commands" and "View Experiment Evolution" are not on the page.
   - "Manual Tuning" heading and its cards are visible.
   - "Create Run Config" button is not on the page.
@@ -40,7 +49,9 @@ test.describe("Optimize and run configs", () => {
     await expect(
       page.getByRole("heading", { name: "Two Steps Before You Can Tune" }),
     ).toBeVisible()
-    await expect(page.getByRole("button", { name: "Run Task" })).toBeVisible()
+    await expect(
+      page.getByRole("link", { name: "Create Config" }),
+    ).toHaveAttribute("href", `/run_configs/${project.id}/${task.id}#create`)
     await expect(
       page.getByRole("link", { name: "Create Eval" }),
     ).toHaveAttribute("href", `/specs/${project.id}/${task.id}/select_template`)
@@ -64,50 +75,124 @@ test.describe("Optimize and run configs", () => {
 
   /* @act
   ## Goals
-  From a link to the Optimize page of a task that isn't the selected one, "Run
-  Task" opens Run on that page's task.
+  From a link to the Optimize page of a task that isn't the selected one, "Create
+  Config" opens the dialog that creates a run config for that page's task.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
+  - connectedMockProvider
   - apiRequest
 
   ## Hints
   - seededProjectWithTask selects its task, so the page opened is a second task's
-  - Run shows the task it runs as "Task: {name}"
+  - The dialog's title is "Create New Run Configuration"
+  - connectedMockProvider has one model to pick
 
   ## Assertions
-  - The seeded task is still the selected one after the page opens.
-  - After "Run Task" is clicked, Run shows the second task's name.
+  - "Create Config" opens Run Configs of the second task, with the dialog open
+    over the empty state.
+  - After a run config is created, the dialog closes and the list shows it.
+  - It's a run config of the second task, and the selected task has none.
   */
-  test("optimize runs the task in its link, not the selected one", async ({
+  test("optimize creates a config for the task in its link, not the selected one", async ({
     page,
     apiRequest,
     registeredUser,
     seededProjectWithTask,
+    connectedMockProvider,
   }) => {
     void registeredUser
     const { project, task: selected_task } = seededProjectWithTask
-    const response = await apiRequest.post(
-      `/api/projects/${encodeURIComponent(project.id)}/tasks`,
-      { data: { name: "Linked Task", instruction: "Answer the question." } },
-    )
+    const tasks_path = `/api/projects/${encodeURIComponent(project.id)}/tasks`
+    const response = await apiRequest.post(tasks_path, {
+      data: { name: "Linked Task", instruction: "Answer the question." },
+    })
     expect(response.ok()).toBe(true)
     const linked_task = await response.json()
+    const run_config_names = async (task_id: string) => {
+      const listed = await apiRequest.get(
+        `${tasks_path}/${task_id}/run_configs`,
+      )
+      return (await listed.json()).map(({ name }: { name: string }) => name)
+    }
 
     await page.goto(`/optimize/${project.id}/${linked_task.id}`)
+    await page.getByRole("link", { name: "Create Config" }).click()
 
-    const run_task = page.getByRole("button", { name: "Run Task" })
-    await expect(run_task).toBeVisible()
-    expect(
-      await page.evaluate(
-        () => JSON.parse(localStorage.getItem("ui_state")!).current_task_id,
-      ),
-    ).toBe(selected_task.id)
+    const dialog = create_dialog(page)
+    await expect(dialog).toBeVisible()
+    await expect(page).toHaveURL(
+      new RegExp(`/run_configs/${project.id}/${linked_task.id}$`),
+    )
+    await expect(page.getByText("No Run Configs Yet")).toBeVisible()
 
-    await run_task.click()
-    await expect(page).toHaveURL(/\/run$/)
-    await expect(page.getByText("Task: Linked Task")).toBeVisible()
+    await dialog.getByLabel("Name", { exact: true }).fill("Linked Config")
+    await pick(page, "Model", connectedMockProvider.modelId)
+    await dialog.getByRole("button", { name: "Create", exact: true }).click()
+
+    await expect(dialog).toHaveCount(0)
+    await expect(
+      page.getByRole("heading", { name: "All Run Configs" }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole("cell", { name: "Linked Config", exact: true }),
+    ).toBeVisible()
+    expect(await run_config_names(linked_task.id)).toEqual(["Linked Config"])
+    expect(await run_config_names(selected_task.id)).toEqual([])
+  })
+
+  /* @act
+  ## Goals
+  The dialog that "Create Config" opens on Run Configs only opens for that click.
+
+  ## Fixtures
+  - registeredUser
+  - seededProjectWithTask
+
+  ## Hints
+  - The dialog's title is "Create New Run Configuration"
+  - Its close button is named "Close dialog"
+
+  ## Assertions
+  - After a reload, the dialog is closed.
+  - Back opens Optimize, and Forward opens Run Configs without the dialog.
+  - Another click on "Create Config" opens it again. After it's closed and the
+    page is reloaded, it's still closed.
+  */
+  test("the dialog opened from optimize doesn't open again by itself", async ({
+    page,
+    registeredUser,
+    seededProjectWithTask,
+  }) => {
+    void registeredUser
+    const { project, task } = seededProjectWithTask
+    const dialog = create_dialog(page)
+    const empty_state = page.getByText("No Run Configs Yet")
+    const create_config = page.getByRole("link", { name: "Create Config" })
+
+    await page.goto(`/optimize/${project.id}/${task.id}`)
+    await create_config.click()
+    await expect(dialog).toBeVisible()
+
+    await page.reload()
+    await expect(empty_state).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+
+    await page.goBack()
+    await expect(create_config).toBeVisible()
+    await page.goForward()
+    await expect(empty_state).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+
+    await page.goBack()
+    await create_config.click()
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole("button", { name: "Close dialog" }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.reload()
+    await expect(empty_state).toBeVisible()
+    await expect(dialog).toHaveCount(0)
   })
 
   /* @act
@@ -156,8 +241,8 @@ test.describe("Optimize and run configs", () => {
 
   /* @act
   ## Goals
-  The Run Configs page shows an empty state message when no run
-  configurations exist, with text indicating the user should create one.
+  The Run Configs page explains what a run config is when the task has none, with
+  one button that creates one.
 
   ## Fixtures
   - registeredUser
@@ -165,14 +250,13 @@ test.describe("Optimize and run configs", () => {
 
   ## Hints
   - Route is /run_configs/{project_id}/{task_id}
-  - "All Run Configs" heading is visible
-  - Empty state shows "No run configurations yet" message
-  - "Create Run Config" button is visible
+  - Empty state shows "No Run Configs Yet"
 
   ## Assertions
-  - "All Run Configs" heading is visible.
-  - "No run configurations yet" text is visible.
-  - "Create Run Config" button is visible.
+  - "No Run Configs Yet" text is visible.
+  - There's one "Create Run Config" button.
+  - "All Run Configs" heading, "Compare" button and "Compare Your Run Configs"
+    are not on the page.
   */
   test("run configs page shows empty run configs state", async ({
     page,
@@ -184,15 +268,18 @@ test.describe("Optimize and run configs", () => {
 
     await page.goto(`/run_configs/${project.id}/${task.id}`)
 
-    await expect(
-      page.getByRole("heading", { name: "All Run Configs" }),
-    ).toBeVisible()
-
-    await expect(page.getByText("No run configurations yet")).toBeVisible()
-
+    await expect(page.getByText("No Run Configs Yet")).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Create Run Config" }),
-    ).toBeVisible()
+    ).toHaveCount(1)
+
+    await expect(
+      page.getByRole("heading", { name: "All Run Configs" }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: "Compare", exact: true }),
+    ).toHaveCount(0)
+    await expect(page.getByText("Compare Your Run Configs")).toHaveCount(0)
   })
 
   /* @act
@@ -224,9 +311,7 @@ test.describe("Optimize and run configs", () => {
 
     await page.getByRole("button", { name: "Create Run Config" }).click()
 
-    await expect(
-      page.getByRole("heading", { name: "Create New Run Configuration" }),
-    ).toBeVisible()
+    await expect(create_dialog(page)).toBeVisible()
   })
 
   /* @act
@@ -237,8 +322,10 @@ test.describe("Optimize and run configs", () => {
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
+  - seededEvalResults
 
   ## Hints
+  - "Compare" shows once the task has two run configs. seededEvalResults adds four
   - Route is /run_configs/{project_id}/{task_id}
   - "Compare" button toggles selection mode
   - In selection mode: "Cancel Selection" button appears, "0 selected" text shows
@@ -253,8 +340,10 @@ test.describe("Optimize and run configs", () => {
     page,
     registeredUser,
     seededProjectWithTask,
+    seededEvalResults,
   }) => {
     void registeredUser
+    void seededEvalResults
     const { project, task } = seededProjectWithTask
 
     await page.goto(`/run_configs/${project.id}/${task.id}`)
@@ -280,8 +369,10 @@ test.describe("Optimize and run configs", () => {
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
+  - seededEvalResults
 
   ## Hints
+  - "Compare" shows once the task has two run configs. seededEvalResults adds four
   - Route is /run_configs/{project_id}/{task_id}
   - Enter selection mode by clicking "Compare", then click "Cancel Selection"
   - After canceling, the "Compare" button returns
@@ -294,8 +385,10 @@ test.describe("Optimize and run configs", () => {
     page,
     registeredUser,
     seededProjectWithTask,
+    seededEvalResults,
   }) => {
     void registeredUser
+    void seededEvalResults
     const { project, task } = seededProjectWithTask
 
     await page.goto(`/run_configs/${project.id}/${task.id}`)
@@ -549,7 +642,7 @@ test.describe("Optimize and run configs", () => {
   ## Assertions
   - Table with "Name" column header is visible.
   - Created run config name appears in the table.
-  - "No run configurations yet" text is not visible.
+  - "No Run Configs Yet" and the "Compare" button are not on the page.
   */
   test("run configs page shows run configs in table", async ({
     page,
@@ -585,6 +678,9 @@ test.describe("Optimize and run configs", () => {
 
     await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible()
     await expect(page.getByText("My Test Config")).toBeVisible()
-    await expect(page.getByText("No run configurations yet")).not.toBeVisible()
+    await expect(page.getByText("No Run Configs Yet")).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: "Compare", exact: true }),
+    ).toHaveCount(0)
   })
 })
