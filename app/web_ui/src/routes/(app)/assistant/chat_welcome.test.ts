@@ -7,19 +7,22 @@ afterEach(cleanup)
 
 describe("ChatWelcome", () => {
   it("ends with the ways to use Kiln without a suggestion", () => {
-    const { container } = render(ChatWelcome)
-    const lines = [...container.querySelectorAll("p")].map((p) =>
-      p.textContent?.replace(/\s+/g, " ").trim(),
+    render(ChatWelcome)
+    const or_just_ask = screen.getByText("Or just ask")
+    const also_in = screen.getByRole("link", { name: /^Also in/ })
+    expect(also_in.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Also in Claude Codex",
     )
-    expect(lines).toEqual([
-      "Or just ask — I can work with any task in your project.",
-      "Or connect Claude/Codex to Kiln.",
-    ])
+    expect(also_in.getAttribute("href")).toBe("/settings/connect_agent")
     expect(
-      screen
-        .getByRole("link", { name: "connect Claude/Codex to Kiln" })
-        .getAttribute("href"),
-    ).toBe("/settings/connect_agent")
+      or_just_ask.compareDocumentPosition(also_in) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      [...also_in.querySelectorAll("img")].map((logo) =>
+        logo.getAttribute("src"),
+      ),
+    ).toEqual(["/images/claude.svg", "/images/openai.svg"])
   })
 
   it("has no Beta badge", () => {

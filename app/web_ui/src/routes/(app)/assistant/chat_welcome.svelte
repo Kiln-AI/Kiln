@@ -101,7 +101,7 @@
       <span class="font-medium">Or just ask</span> — I can work with any task in
       your project.
     </p>
-    <div class="mt-2">
+    <div class="mt-4">
       <ConnectAgentHint />
     </div>
   </div>

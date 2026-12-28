@@ -19,10 +19,13 @@ function open_page(connected: boolean | null) {
   })
 }
 
-const hints = () =>
+const links = () =>
   screen
-    .queryAllByRole("link", { name: "connect Claude/Codex to Kiln" })
-    .map((link) => link.getAttribute("href"))
+    .queryAllByRole("link")
+    .map((link) => [
+      link.textContent?.replace(/\s+/g, " ").trim(),
+      link.getAttribute("href"),
+    ])
 
 describe("Assistant +page.svelte", () => {
   afterEach(() => {
@@ -33,17 +36,21 @@ describe("Assistant +page.svelte", () => {
   it("offers to connect Claude or Codex when logged in", () => {
     open_page(true)
     expect(screen.getByText("What are you optimizing?")).toBeTruthy()
-    expect(hints()).toEqual(["/settings/connect_agent"])
+    expect(links()).toEqual([
+      ["Also in Claude Codex", "/settings/connect_agent"],
+    ])
   })
 
-  it("offers to connect Claude or Codex when logged out", () => {
+  it("offers to connect an agent or log in when logged out", () => {
     open_page(false)
-    expect(screen.getByRole("link", { name: "Log in to Kiln" })).toBeTruthy()
-    expect(hints()).toEqual(["/settings/connect_agent"])
+    expect(links()).toEqual([
+      ["Connect MCP", "/settings/connect_agent"],
+      ["Log in to Kiln", "/assistant/pro_auth"],
+    ])
   })
 
   it("offers nothing until it knows whether you're logged in", () => {
     open_page(null)
-    expect(hints()).toEqual([])
+    expect(links()).toEqual([])
   })
 })

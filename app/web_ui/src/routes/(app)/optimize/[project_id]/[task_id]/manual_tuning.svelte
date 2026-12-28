@@ -22,7 +22,7 @@
              `min-w-2` keeps them visible if it doesn't. -->
         <button
           type="button"
-          class="card card-bordered border-base-300 shadow-md hover:shadow-lg hover:border-primary/50 transition-all duration-200 items-stretch p-4 text-left"
+          class="flex flex-col items-stretch rounded-lg border p-4 text-left transition-all duration-200 hover:border-primary/50 hover:shadow-md"
           aria-label={title}
           on:click={on_click}
         >

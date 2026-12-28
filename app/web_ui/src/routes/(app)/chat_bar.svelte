@@ -154,7 +154,7 @@
     dialog?.show()
   }
 
-  // The dialog covers the page, so it would hide the one its hint opens.
+  // The dialog would cover Connect Your Agent, which its screens link to.
   afterNavigate(({ to }) => {
     if (to?.url.pathname === CONNECT_AGENT_HREF) dialog?.close()
   })

@@ -8,9 +8,9 @@ What each page looks like. The comps in `comps/new/` are the reference. The stat
 
 The owner has approved all of them: `run_configs`, `run_configs_no_scores`, `optimize`, `optimize_new_task`, `sub_agents`, `add_sub_agent`, `add_tools`, `dataset`, `assistant`, `assistant_signed_out` and `narrow_sidebar`.
 
-Two known differences from the comps: they leave out the first breadcrumb ("Run Configs"), and the open Assistant panel in `narrow_sidebar` is missing the Claude/Codex hint.
+Two known differences from the comps: they leave out the first breadcrumb ("Run Configs"), and the open Assistant panel in `narrow_sidebar` is missing the line for Claude and Codex.
 
-The owner's first look at the built pages changed more: the sidebar's label "Run Configs", texts, section headers and empty states. Where they differ, this document and `functional_spec.md` are right, not the comps.
+The owner's reviews of the built pages changed more: the sidebar's label "Run Configs", texts, section headers, empty states, the outline of the Manual Tuning cards, and both screens of the Assistant. Where they differ, this document and `functional_spec.md` are right, not the comps.
 
 ## Sidebar
 
@@ -48,6 +48,7 @@ The owner's first look at the built pages changed more: the sidebar's label "Run
 - **Steps:** a 24px circle, a title, one line of text, and a small button on the right when it's missing. The buttons have the same size. Done: green circle with a check. Missing: outlined circle with its number.
 - **Commands:** today's read-only text block, with the blue button under it at full width.
 - **Manual Tuning:** a grid of today's cards without the gray box behind them, and with their descriptions in the page's normal small text (`text-sm`): four in a row when there's room, then two, then one. Cards in a row have the same height.
+- **One outline for the whole page:** the Manual Tuning cards have the thin border of the Harness Tuner card (`rounded-lg border`) and no shadow, not the look in `card_style.md`. Because they're buttons, their border turns blue and a small shadow shows on hover, and keyboard focus has its own outline.
 
 ### The experiment graphic
 
@@ -83,7 +84,11 @@ It's the one item that needs a designer's eye. It's in `visual_review.md`, next 
 
 ## Assistant
 
-`assistant`, `assistant_signed_out`: small gray centered text with one link. In the side panel it's the same text and never pushes the message box off the screen.
+These differ from the comps `assistant` and `assistant_signed_out`.
+
+- **Login screen:** two equal choices, each with its logos or icon, a title, one short text and a button. Both buttons are outlined in the primary color (`btn-outline btn-primary`) and have the same size, because neither choice is the main one. The page has them side by side with a line and "or" between them, "Connect Your Agent" on the left. In the side panel, the dialog and a window under 1024px they're stacked, with "Connect Your Agent" first. Both fit in the side panel without scrolling in a window 720px high.
+- **Logos:** Claude, Codex (OpenAI's logo) and OpenCode, in black, the same visual size and evenly spaced. OpenCode's is the official file, unchanged: near-black (#1F1F1F) with its gray inner shade.
+- **Welcome screen:** a small gray centered line under "Or just ask", with the logos of Claude and Codex in front of their names. In the side panel it's the same line, which wraps after "Also in" at the panel's narrowest widths. It never pushes the message box off the screen.
 
 ## Design sprint: how people reach Compare
 
@@ -107,7 +112,7 @@ A is one link, and it removes the weak landing. C is worth another look if peopl
 |---|---|
 | Page headers, breadcrumbs, header buttons | `AppPage` |
 | Headers of the sections on Optimize | `SettingsHeader` |
-| Run Configs without run configs | `Intro` |
+| Run Configs without run configs, each choice on the Assistant's login screen | `Intro` |
 | Card shown before there are scores, banner on Evals | `Banner` |
 | Commands | `Output` |
 | Choices on Add Tools | `OptionList` |

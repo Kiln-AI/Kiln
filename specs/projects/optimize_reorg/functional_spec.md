@@ -191,8 +191,16 @@ Only its names and path change. Its empty state is titled "No Experiment Evoluti
 ### Assistant
 
 - The Beta badge is gone from the welcome screen.
-- **[KNOWN FEATURE CHANGE 10]** "Or connect Claude/Codex to Kiln." shows under "Or just ask" on the welcome screen, and under "Log in to Kiln" on the login screen. "connect Claude/Codex to Kiln" links to Settings → Connect Your Agent.
-- **Both screens also show in the side panel**, so the change shows in all four places.
+- **[KNOWN FEATURE CHANGE 10]** Both screens lead to Settings → Connect Your Agent:
+  - **Welcome screen:** one line under "Or just ask": "Also in", then Claude and Codex with their logos, and a small arrow. The whole line is the link.
+  - **Login screen:** two equal choices with "or" between them, in this order:
+
+| Choice | Text | Button |
+|---|---|---|
+| Connect Your Agent, with the logos of Claude, Codex and OpenCode | "Let Claude or Codex optimize agents with Kiln." | "Connect MCP" opens Settings → Connect Your Agent |
+| Kiln Assistant, with its icon | "Use Kiln's assistant in app, to build and optimize." | "Log in to Kiln", as today |
+
+- **Both screens also show in the side panel**, so the change shows in all four places. In a small window the Assistant is a dialog, which closes when Connect Your Agent opens.
 
 ## Names
 

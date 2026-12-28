@@ -108,7 +108,7 @@ The same choices as today, each shown once, and each opening what it opens today
 
 ### Assistant: `assistant.webp`, `assistant_signed_out.webp`
 
-- No Beta badge, and the Claude/Codex hint. The side panel shows the same screens.
+- No Beta badge, and a way to use Kiln from Claude or Codex on both screens. The side panel shows the same screens.
 
 ## Known feature changes
 
@@ -125,7 +125,7 @@ This is the full list. The owner has approved all of them.
 | 7 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
 | 8 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
 | 9 | Sub-Agents | **The list gets a Task column.** The API already returns it |
-| 10 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen |
+| 10 | Assistant | **A way to use Kiln from your own agent**, which opens Settings → Connect Your Agent. The login screen gives two equal choices: "Connect Your Agent" first, then "Kiln Assistant". The welcome screen has one line, "Also in Claude, Codex" |
 | 11 | Evals | **The Compare banner opens Run Configs**, not Compare. It draws the chart, and that's where the chart is now. Its look and text stay |
 
 ## How people reach Compare

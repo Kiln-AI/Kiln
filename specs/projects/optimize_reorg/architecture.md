@@ -191,7 +191,7 @@ export function tuner_readiness(
 - **The tool picker's group** is named by the API: `set_name` in `app/desktop/studio_server/tool_api.py`. `empty_group_label` in `tools_selector.svelte` must be the same text. Both change to "Kiln Tasks as Sub-Agents" in one commit.
 - **Add Tools:** two `OptionList`s and the example bar replace `FeatureCarousel` and `KilnSection`. The example data and handlers stay in the page. `FeatureCarousel` stays, because Add Search Tool uses it.
 - **Dataset:** one more entry in `action_buttons`, hidden while the dataset loads and when it's empty. The main Synthetic Data page gets a breadcrumb.
-- **Assistant:** `connect_agent_hint.svelte` in `lib/ui/kiln_copilot/` is the one line of text. `chat_welcome.svelte` shows it, and so does `assistant_pro_required.svelte`. For the second, `CopilotRequiredCard` gets a slot under its buttons, which is empty for its other users. That's a change to a shared control, so it needs its own commit.
+- **Assistant:** `connect_agent_hint.svelte` in `lib/ui/kiln_copilot/` is the one line on the welcome screen, which `chat_welcome.svelte` shows. The login screen, `assistant_pro_required.svelte`, is two `Intro`s. `Intro` gets an option for an outlined primary button, which is off for its other users. That's a change to a shared control, so it needs its own commit. Only the evals builder still uses `CopilotRequiredCard`.
 
 ## Harness Tuner
 
@@ -234,7 +234,7 @@ Follow the `knowledge-maintenance` skill. 14 files under `references/knowledge/`
 | Evals | The banner opens Run Configs |
 | Optimize | "View Experiment Evolution" with and without a parent. Where each of the seven cards goes |
 | Add Tools | Every choice once, and where each goes |
-| Assistant | The hint on both screens, on the page and in the side panel. No Beta badge |
+| Assistant | The two choices on the login screen and the "Also in" line on the welcome screen, on the page, in the side panel and in the dialog. No Beta badge |
 
 **Python:** the group name in `test_tool_api.py`, the tuner's link and text tests, and the skill checks.
 

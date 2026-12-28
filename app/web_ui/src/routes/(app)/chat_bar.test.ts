@@ -27,7 +27,13 @@ const { kilnCopilotConnected } = await import(
 )
 const ChatBar = (await import("./chat_bar.svelte")).default
 
-const HINT = { name: "connect Claude/Codex to Kiln" }
+const links_in = (element: HTMLElement) =>
+  within(element)
+    .queryAllByRole("link")
+    .map((link) => [
+      link.textContent?.replace(/\s+/g, " ").trim(),
+      link.getAttribute("href"),
+    ])
 
 function open_page(path: string) {
   navigation.after({ to: { url: new URL(path, "http://localhost") } })
@@ -61,23 +67,33 @@ describe("ChatBar", () => {
   })
 
   it.each([
-    { state: "logged in", connected: true },
-    { state: "logged out", connected: false },
+    {
+      state: "logged in",
+      connected: true,
+      links: [["Also in Claude Codex", "/settings/connect_agent"]],
+    },
+    {
+      state: "logged out",
+      connected: false,
+      links: [
+        ["Connect MCP", "/settings/connect_agent"],
+        ["Log in to Kiln", "/assistant/pro_auth"],
+      ],
+    },
+    { state: "not known yet", connected: null, links: [] },
   ])(
-    "offers to connect Claude or Codex in the side panel and the dialog, $state",
-    async ({ connected }) => {
+    "has the same links in the side panel and the dialog, $state",
+    async ({ connected, links }) => {
       kilnCopilotConnected.set(connected)
-      render(ChatBar, { props: { section: Section.Run } })
-      const side_panel = screen.getByRole("link", HINT)
-      expect(side_panel.getAttribute("href")).toBe("/settings/connect_agent")
+      const { container } = render(ChatBar, { props: { section: Section.Run } })
+      expect(links_in(container)).toEqual(links)
 
-      const in_dialog = within(await open_dialog()).getByRole("link", HINT)
-      expect(in_dialog.getAttribute("href")).toBe("/settings/connect_agent")
+      expect(links_in(await open_dialog())).toEqual(links)
       expect(screen.queryByText(/beta/i)).toBeNull()
     },
   )
 
-  it("closes the dialog when the page that the hint opens is there", async () => {
+  it("closes the dialog when Connect Your Agent is there", async () => {
     kilnCopilotConnected.set(false)
     render(ChatBar, { props: { section: Section.Run } })
     const dialog = await open_dialog()

@@ -24,6 +24,7 @@ The real changes that are easy to forget. A person looks at each one in the fina
 - [ ] Optimize, with an eval but **no run config**, so only that step is left
 - [ ] Optimize, when no run config has a parent: "View Experiment Evolution" is hidden
 - [ ] Optimize in a narrow page, such as with the Assistant panel open in a 1280px window: the tuner's two columns stack, and two cards show per row
+- [ ] The Manual Tuning cards: the same outline as the Harness Tuner card, and a hover that shows they're buttons
 - [ ] The experiment graphic, next to the real Experiment Evolution page: same colors and style, and good enough to ship
 - [ ] Sub-Agents: the list, the empty list, and the add page
 - [ ] Add Tools, on a laptop screen and in a narrow window
@@ -31,9 +32,10 @@ The real changes that are easy to forget. A person looks at each one in the fina
 
 ## Easy to miss
 
-- [ ] The Claude/Codex hint, and no Beta badge, on the Assistant page: logged in and logged out
-- [ ] The same in the **Assistant side panel**: logged in and logged out
-- [ ] The same in a small window, where the Assistant is a dialog: the link closes it and opens its page
+- [ ] The Assistant page, logged out: two equal choices, "Connect Your Agent" on the left, and three logos of the same visual size
+- [ ] The Assistant page, logged in: "Also in Claude, Codex" with logos, and no Beta badge
+- [ ] The same in the **Assistant side panel**: logged in, and logged out with the two choices stacked
+- [ ] The same in a small window, where the Assistant is a dialog: "Connect MCP" and "Also in" close it and open Connect Your Agent
 - [ ] Sub-agents in the Tools list and in the tool picker
 - [ ] Links from an older Harness Tuner: Compare opens with its run configs, and the graph opens
 - [ ] The new name of the graph inside Harness Tuner
