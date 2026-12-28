@@ -6,11 +6,11 @@ import { FIRST_LOAD_TIMEOUT } from "./page_actions"
 const PAGE_OF_ITEM = [
   { item: "Run Configs", heading: "Run Configs" },
   { item: "Prompts", heading: "Prompts" },
-  { item: "Models", heading: "Model Library" },
+  { item: "Models", heading: "Models" },
   { item: "Tools", heading: "Tools" },
   { item: "Sub-Agents", heading: "Sub-Agents" },
   { item: "Skills", heading: "Skills" },
-  { item: "Docs & Search", heading: "Documents & Search" },
+  { item: "Docs & Search", heading: "Docs & Search" },
   { item: "Fine Tunes", heading: "Fine Tunes" },
   { item: "Evals", heading: "Evals" },
   { item: "Optimize", heading: "Optimize" },

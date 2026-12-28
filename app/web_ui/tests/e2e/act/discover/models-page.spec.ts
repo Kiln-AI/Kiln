@@ -152,8 +152,8 @@ async function setupMockRoutes(page: Page) {
 test.describe("Models page", () => {
   /* @act
   ## Goals
-  The models page loads and displays the page header with title "Model Library",
-  subtitle "Browse our built-in models", and action buttons for "Custom Models"
+  The models page loads and displays the page header with title "Models",
+  subtitle "Browse our built-in models.", and action buttons for "Custom Models"
   and "Manage Providers".
 
   ## Fixtures
@@ -162,12 +162,12 @@ test.describe("Models page", () => {
 
   ## Hints
   - Route is /models
-  - The page uses AppPage with title "Model Library"
+  - The page uses AppPage with title "Models"
   - Action buttons link to /settings/providers/add_models and /settings/providers
   - "Read the Docs" link goes to models docs
 
   ## Assertions
-  - Page heading "Model Library" is visible.
+  - Page heading "Models" is visible.
   - "Custom Models" link is visible.
   - "Manage Providers" link is visible.
   - "Read the Docs" link is visible.
@@ -184,7 +184,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(
@@ -233,7 +233,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(page.getByText("Showing 2 of 4 models")).toBeVisible()
@@ -282,7 +282,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     const seeAllBtn = page.getByRole("button", { name: "See All 4 Models" })
@@ -329,7 +329,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await page.getByRole("button", { name: "See All 4 Models" }).click()
@@ -375,7 +375,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await page.locator("#search").fill("zzzznotamodel")
@@ -419,7 +419,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(page.getByText("Active filters:")).toBeVisible()
@@ -462,7 +462,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     const gpt4oCard = page.getByRole("button", { name: "GPT-4o", exact: true })
@@ -509,7 +509,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(page.getByText("Available Providers").first()).toBeVisible()
@@ -550,7 +550,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await page.getByRole("button", { name: "GPT-4o", exact: true }).click()
@@ -641,7 +641,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(page.getByText("Great general-purpose model")).toBeVisible()
@@ -677,7 +677,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     const tryButtons = page.getByRole("button", { name: "Try", exact: true })
@@ -714,7 +714,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(page.getByText("Showing 2 of 4 models")).toBeVisible()
@@ -755,7 +755,7 @@ test.describe("Models page", () => {
     await page.goto("/models")
 
     await expect(
-      page.getByRole("heading", { name: "Model Library" }),
+      page.getByRole("heading", { name: "Models", exact: true }),
     ).toBeVisible()
 
     await expect(page).toHaveTitle("Kiln")

@@ -466,9 +466,8 @@
           <div class="card-body p-4">
             <div class="text-lg font-semibold">Run Tool Directly</div>
             <div class="text-sm text-gray-500">
-              Setup a run configuration for a task to call this tool directly,
-              without a wrapper agent. Useful for evaluating external APIs or
-              agents.
+              Setup a run config for a task to call this tool directly, without
+              a wrapper agent. Useful for evaluating external APIs or agents.
             </div>
           </div>
         </a>

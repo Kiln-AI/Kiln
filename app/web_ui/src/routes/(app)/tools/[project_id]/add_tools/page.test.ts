@@ -120,14 +120,27 @@ describe("Add Tools +page.svelte", () => {
     ])
   })
 
-  it("shortens a description in the list, and not in the server's setup", async () => {
-    await click(/^Linux Sandbox by Kiln Run Linux commands in a sandbox\.$/)
-    expect(mock_goto.mock.calls[0][1].state).toMatchObject({
-      name: "Linux Sandbox by Kiln",
-      description:
-        "Give your agents the ability to run Linux commands in a sandboxed environment.",
-    })
-  })
+  it.each([
+    [
+      "Linux Sandbox by Kiln",
+      "Run Linux commands in a sandbox.",
+      "Give your agents the ability to run Linux commands in a sandboxed environment.",
+    ],
+    [
+      "Memory by Anthropic",
+      "Save facts and recall them later.",
+      "Save and retrieve information to a local knowledge graph.",
+    ],
+  ])(
+    "shortens the description of %s in the list, and not in the server's setup",
+    async (name, in_list, description) => {
+      await click(new RegExp(`^${name} ${in_list}$`))
+      expect(mock_goto.mock.calls[0][1].state).toMatchObject({
+        name,
+        description,
+      })
+    },
+  )
 
   it("turns the demo tools on in one click, and opens Tools", async () => {
     mock_post.mockResolvedValue({})

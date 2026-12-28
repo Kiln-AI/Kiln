@@ -411,7 +411,7 @@ test.describe("Optimize and run configs", () => {
   /* @act
   ## Goals
   The Run Configs page has a "Read the Docs" link pointing to the
-  optimization documentation.
+  documentation about comparing run configs.
 
   ## Fixtures
   - registeredUser
@@ -420,11 +420,11 @@ test.describe("Optimize and run configs", () => {
   ## Hints
   - Route is /run_configs/{project_id}/{task_id}
   - "Read the Docs" is a sub-subtitle link
-  - href is "https://docs.kiln.app/docs/optimizers"
+  - href is "https://docs.kiln.app/docs/evals-and-specs/evaluations#finding-the-ideal-run-method"
 
   ## Assertions
   - "Read the Docs" link is visible.
-  - "Read the Docs" link has href "https://docs.kiln.app/docs/optimizers".
+  - "Read the Docs" link has href "https://docs.kiln.app/docs/evals-and-specs/evaluations#finding-the-ideal-run-method".
   */
   test("run configs page docs link has correct href", async ({
     page,
@@ -444,14 +444,14 @@ test.describe("Optimize and run configs", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.app/docs/optimizers",
+      "https://docs.kiln.app/docs/evals-and-specs/evaluations#finding-the-ideal-run-method",
     )
   })
 
   /* @act
   ## Goals
-  The create run configuration page loads with the title "Create Run
-  Configuration" and subtitle, and shows a form with a "Create" submit button.
+  The create run config page loads with the title "Create Run Config" and
+  subtitle, and shows a form with a "Create" submit button.
 
   ## Fixtures
   - registeredUser
@@ -459,13 +459,13 @@ test.describe("Optimize and run configs", () => {
 
   ## Hints
   - Route is /run_configs/{project_id}/{task_id}/create
-  - Page title is "Create Run Configuration"
-  - Subtitle is "Create a configuration to run your task."
+  - Page title is "Create Run Config"
+  - Subtitle is "Choose the model, prompt, tools, and settings for your task."
   - Form has a "Create" submit button
   - Contains RunConfigComponent with model selector and prompt method
 
   ## Assertions
-  - Page heading "Create Run Configuration" is visible.
+  - Page heading "Create Run Config" is visible.
   - "Create" button is visible.
   */
   test("create run config page shows form with create button", async ({
@@ -479,7 +479,7 @@ test.describe("Optimize and run configs", () => {
     await page.goto(`/run_configs/${project.id}/${task.id}/create`)
 
     await expect(
-      page.getByRole("heading", { name: "Create Run Configuration" }),
+      page.getByRole("heading", { name: "Create Run Config" }),
     ).toBeVisible()
 
     await expect(page.getByRole("button", { name: "Create" })).toBeVisible()
@@ -491,7 +491,7 @@ test.describe("Optimize and run configs", () => {
   /* @act
   ## Goals
   The run config detail page loads for a specific run config and shows the
-  "Run Configuration" title, breadcrumb back to Run Configs, and action buttons
+  "Run Config" title, breadcrumb back to Run Configs, and action buttons
   for "Clone" and "Edit".
 
   ## Fixtures
@@ -501,12 +501,12 @@ test.describe("Optimize and run configs", () => {
   ## Hints
   - First create a run config via API, then navigate to its detail page
   - Route is /run_configs/{project_id}/{task_id}/{run_config_id}
-  - Page title is "Run Configuration"
+  - Page title is "Run Config"
   - Breadcrumb shows "Run Configs" link
   - Action buttons: "Clone" and "Edit"
 
   ## Assertions
-  - Page heading "Run Configuration" is visible.
+  - Page heading "Run Config" is visible.
   - "Run Configs" breadcrumb link is visible.
   - "Clone" button is visible.
   - "Edit" button is visible.
@@ -542,7 +542,7 @@ test.describe("Optimize and run configs", () => {
     await page.goto(`/run_configs/${project.id}/${task.id}/${runConfig.id}`)
 
     await expect(
-      page.getByRole("heading", { name: "Run Configuration", exact: true }),
+      page.getByRole("heading", { name: "Run Config", exact: true }),
     ).toBeVisible()
 
     await expect(page.getByRole("button", { name: "Clone" })).toBeVisible({
@@ -565,7 +565,7 @@ test.describe("Optimize and run configs", () => {
   /* @act
   ## Goals
   The run config detail page shows an Edit dialog when the "Edit" button is
-  clicked, with a field for "Run Configuration Name".
+  clicked, with a field for "Run Config Name".
 
   ## Fixtures
   - registeredUser
@@ -574,11 +574,11 @@ test.describe("Optimize and run configs", () => {
   ## Hints
   - First create a run config via API, then navigate to its detail page
   - Click "Edit" button to open EditDialog
-  - Dialog has field labeled "Run Configuration Name"
-  - Dialog title includes "Run Configuration"
+  - Dialog has field labeled "Run Config Name"
+  - Dialog title includes "Run Config"
 
   ## Assertions
-  - After clicking "Edit", dialog with "Run Configuration Name" field is visible.
+  - After clicking "Edit", dialog with "Run Config Name" field is visible.
   */
   test("run config detail edit button opens edit dialog", async ({
     page,
@@ -610,13 +610,13 @@ test.describe("Optimize and run configs", () => {
     await page.goto(`/run_configs/${project.id}/${task.id}/${runConfig.id}`)
 
     await expect(
-      page.getByRole("heading", { name: "Run Configuration", exact: true }),
+      page.getByRole("heading", { name: "Run Config", exact: true }),
     ).toBeVisible()
 
     await page.getByRole("button", { name: "Edit" }).click()
 
     await expect(
-      page.getByText("Run Configuration Name", { exact: true }),
+      page.getByText("Run Config Name", { exact: true }),
     ).toBeVisible()
 
     // Navigate away to prevent teardown race with page form handlers

@@ -8,14 +8,14 @@ afterEach(cleanup)
 describe("ChatWelcome", () => {
   it("ends with the ways to use Kiln without a suggestion", () => {
     render(ChatWelcome)
-    const or_just_ask = screen.getByText("Or just ask")
+    const or_ask = screen.getByText("Or ask about any task in your project.")
     const also_in = screen.getByRole("link", { name: /^Also in/ })
     expect(also_in.textContent?.replace(/\s+/g, " ").trim()).toBe(
       "Also in Claude Codex",
     )
     expect(also_in.getAttribute("href")).toBe("/settings/connect_agent")
     expect(
-      or_just_ask.compareDocumentPosition(also_in) &
+      or_ask.compareDocumentPosition(also_in) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(

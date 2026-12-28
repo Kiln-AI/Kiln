@@ -128,6 +128,7 @@
       name: "Memory",
       subtitle: "by Anthropic",
       description: "Save and retrieve information to a local knowledge graph.",
+      short_description: "Save facts and recall them later.",
       command: "npx",
       args: ["-y", "@modelcontextprotocol/server-memory"],
       env_vars: [],
@@ -142,19 +143,19 @@
     {
       id: `/docs/rag_configs/${project_id}/add_search_tool`,
       name: "Search Tool (RAG)",
-      description: "Let your agent search your documents.",
+      description: "Search your documents.",
       icon: SearchIcon,
     },
     {
       id: `/tools/${project_id}/add_tools/code_tool`,
       name: "Code Tool",
-      description: "Write a Python function as a tool.",
+      description: "Write a Python function.",
       icon: CodeIcon,
     },
     {
       id: add_sub_agent_link(project_id),
       name: "Kiln Task as Sub-Agent",
-      description: "Let your agent call another task.",
+      description: "Call another task.",
       icon: SubAgentsIcon,
     },
   ]
@@ -164,19 +165,19 @@
     {
       id: `/tools/${project_id}/add_tools/remote_mcp`,
       name: "Remote MCP Server",
-      description: "Connect to an MCP server on the web.",
+      description: "Connect over the web.",
       icon: CloudIcon,
     },
     {
       id: `/tools/${project_id}/add_tools/local_mcp`,
       name: "Local MCP Server",
-      description: "Run an MCP server on this computer.",
+      description: "Run it on this computer.",
       icon: LaptopIcon,
     },
     {
       id: `/tools/${project_id}/add_tools/openenv`,
       name: "OpenEnv Server",
-      description: "Connect to a running OpenEnv server.",
+      description: "Connect a running server.",
       icon: CubeIcon,
     },
   ]
@@ -193,16 +194,10 @@
     {
       name: "Math Tools Demo",
       subtitle: "by Kiln",
-      description: "Try tool calling with simple math, in one click.",
+      description: "Try tool calling with simple math.",
       on_click: enable_demo_tools,
     },
   ]
-
-  // Between these widths of the page's content, the cards next to the list of
-  // examples are so narrow that some of their texts take two lines. All of them
-  // get that height then, so that the rows of the two columns line up.
-  let content_width = 0
-  $: two_line_descriptions = content_width >= 926 && content_width < 1100
 
   async function enable_demo_tools() {
     try {
@@ -243,24 +238,16 @@
       },
     ]}
   >
-    <div class="choices" bind:clientWidth={content_width}>
+    <div class="choices">
       <div class="layout">
         <div class="cards">
           <section class="flex flex-col gap-3">
             <SettingsHeader title="Kiln Tools" show_divider={false} />
-            <OptionList
-              options={kiln_tools}
-              select_option={goto}
-              {two_line_descriptions}
-            />
+            <OptionList options={kiln_tools} select_option={goto} />
           </section>
           <section class="flex flex-col gap-3">
             <SettingsHeader title="Connect a Server" show_divider={false} />
-            <OptionList
-              options={servers}
-              select_option={goto}
-              {two_line_descriptions}
-            />
+            <OptionList options={servers} select_option={goto} />
           </section>
         </div>
         <section class="flex flex-col gap-3">
@@ -308,18 +295,17 @@
     gap: 2rem 1.5rem;
   }
 
-  /* The narrowest page that fits two columns of cards with every text on one
-     line. The Assistant panel narrows the page, so the window's width doesn't
-     tell. */
+  /* The Assistant panel narrows the page, so the window's width doesn't tell
+     how many columns fit. */
   @container (min-width: 796px) {
     .cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
-  @container (min-width: 926px) {
+  @container (min-width: 942px) {
     .layout {
-      grid-template-columns: minmax(0, 1fr) 16rem;
+      grid-template-columns: minmax(0, 1fr) 17rem;
     }
   }
 </style>

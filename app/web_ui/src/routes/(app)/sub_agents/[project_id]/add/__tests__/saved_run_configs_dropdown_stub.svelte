@@ -8,7 +8,7 @@
 <div>{description}</div>
 <button
   type="button"
-  aria-label="Run Configuration"
+  aria-label="Run Config"
   on:click={() => (selected_run_config_id = "rc_1")}
 >
   {selected_run_config_id ?? "Select an option"}

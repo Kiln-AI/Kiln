@@ -39,11 +39,11 @@ test.describe("Docs overview page", () => {
 
   ## Hints
   - Route is /docs/{project_id}.
-  - The page title is "Documents & Search".
+  - The page title is "Docs & Search".
   - Two cards: "Document Library" with "Manage Documents" button, and "Search Tools (RAG)" with "Manage Search Tools" button.
 
   ## Assertions
-  - Page heading "Documents & Search" is visible.
+  - Page heading "Docs & Search" is visible.
   - "Manage Documents" link points to /docs/library/{project_id}.
   - "Manage Search Tools" link points to /docs/rag_configs/{project_id}.
   */
@@ -58,7 +58,7 @@ test.describe("Docs overview page", () => {
     await page.goto(`/docs/${project.id}`)
 
     await expect(
-      page.getByRole("heading", { name: "Documents & Search" }),
+      page.getByRole("heading", { name: "Docs & Search" }),
     ).toBeVisible()
 
     await expect(

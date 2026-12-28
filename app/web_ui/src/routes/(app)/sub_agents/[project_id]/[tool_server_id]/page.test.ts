@@ -92,9 +92,9 @@ describe("Sub-Agent detail +page.svelte", () => {
   it("is under Run Configs and Sub-Agents", async () => {
     render(Page)
     expect(await screen.findByText("Refund Check")).toBeTruthy()
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Kiln Task as Sub-Agent",
-    )
+    const title = screen.getByRole("heading", { level: 1 })
+    expect(title.textContent).toBe("Sub-Agent")
+    expect(title.nextElementSibling?.textContent).toBe("refund_checker")
     const breadcrumbs = document.querySelectorAll(".breadcrumbs a")
     expect(
       [...breadcrumbs].map((a) => [a.textContent, a.getAttribute("href")]),
@@ -123,7 +123,9 @@ describe("Sub-Agent detail +page.svelte", () => {
     respond_with_properties({ is_archived: true })
     render(Page)
     expect(
-      await screen.findByText(/^This sub-agent is archived\./),
+      await screen.findByText(
+        "This sub-agent is archived. Unarchive it to use it again.",
+      ),
     ).toBeTruthy()
     expect(screen.getByRole("button", { name: "Unarchive" })).toBeTruthy()
   })

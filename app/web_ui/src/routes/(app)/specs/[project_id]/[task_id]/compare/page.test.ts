@@ -254,11 +254,21 @@ afterEach(() => {
 })
 
 describe("Compare +page.svelte", () => {
-  it("opens Experiment Evolution from the header, before anything loads", async () => {
-    mock_load_task.mockReturnValue(new Promise(() => {}))
-    render(Page)
+  it("opens Experiment Evolution from the header, once a run config has a parent", async () => {
+    await open_page()
+    const name = "Experiment Evolution"
+    expect(screen.queryByRole("button", { name })).toBeNull()
 
-    await fireEvent.click(button("Experiment Evolution"))
+    run_configs.update(({ "proj1:task1": [first, ...others] }) => ({
+      "proj1:task1": [
+        {
+          ...first,
+          provenance: { derived_from_ids: ["rc_2"] },
+        } as TaskRunConfig,
+        ...others,
+      ],
+    }))
+    await fireEvent.click(await screen.findByRole("button", { name }))
     expect(mock_goto).toHaveBeenCalledWith(
       "/optimize/proj1/task1/experiment_evolution",
     )

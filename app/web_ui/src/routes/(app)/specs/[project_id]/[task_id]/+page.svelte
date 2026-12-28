@@ -820,9 +820,9 @@
     {:else if sorted_specs}
       <Banner
         href={run_configs_link(project_id, task_id)}
-        title="Compare Models, Prompts, Tools and Fine-Tunes"
-        description="Find the best way to run this task by comparing models, prompts, tools and fine-tunes using evals, cost and performance."
-        button_label="Compare Run Configurations"
+        title="Compare Models, Prompts, Tools, and Fine-Tunes"
+        description="See which run config is best for quality, cost, and speed."
+        button_label="Compare Run Configs"
       >
         <div slot="icon" class="h-20 rounded-lg bg-blue-50 p-4">
           <CompareChartIcon />

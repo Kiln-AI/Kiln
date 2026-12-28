@@ -158,11 +158,9 @@ describe("RunConfigsOverview", () => {
       render_overview()
       await wait_for("banner")
       expect(
-        screen.getByText(
-          "Create an eval, and score at least two run configs with it to start comparing.",
-        ),
+        screen.getByText("Evals show which run config is best."),
       ).toBeTruthy()
-      expect(banner().textContent).toContain("Create an Eval")
+      expect(banner().textContent).toContain("Create Eval")
       expect(banner().getAttribute("href")).toBe(
         "/specs/proj1/task1/select_template",
       )
@@ -189,7 +187,7 @@ describe("RunConfigsOverview", () => {
       await wait_for("banner")
       expect(
         screen.getByText(
-          "Score at least two run configs with an eval to start comparing.",
+          "Score two or more with an eval to see which is best.",
         ),
       ).toBeTruthy()
       expect(banner().textContent).toContain("Open Evals")

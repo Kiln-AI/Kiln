@@ -20,6 +20,7 @@ The owner's reviews of the built pages changed more: the sidebar's label "Run Co
 
 - When you're inside Run Configs, its seven icons show under it in a thin rounded frame, slightly smaller. The frame does the job of the line in the wide sidebar.
 - It replaces today's divider and the tiny "OPTIMIZE" label. Optimize gets its own icon, like every other item.
+- The page you're on has the wide sidebar's highlight color.
 - Every icon has its tooltip. Nested items use only their own name.
 
 **Small window.** The slide-in menu shows the wide sidebar.
@@ -33,7 +34,7 @@ The owner's reviews of the built pages changed more: the sidebar's label "Run Co
 `run_configs`, `run_configs_no_scores`
 
 - Header: title, "Saved configs for running your task: model, prompt, tools, and more.", "Read the Docs", and the blue "Create Run Config".
-- The chart's card, then the list, 24px apart. The chart's plot is 330px tall, so the list's title shows at 1440×900.
+- The chart's card, then the list, 24px apart. Both have the app's standard section header. The radar chart on Compare has it too. The chart's plot is 330px tall, so the list's title shows at 1440×900.
 - With two or more run configs but without scores, the banner that Evals uses today takes the card's place, with the same chart drawing.
 - With one run config, the list is alone on the page.
 - With none, the page has the empty state of the other pages under Run Configs, with the sidebar's icon and one blue button. The header has no button then.
@@ -67,6 +68,7 @@ It's the one item that needs a designer's eye. It's in `visual_review.md`, next 
 
 `sub_agents`, `add_sub_agent`
 
+- An empty list has the empty state of the other pages under Run Configs, with the sidebar's icon, one blue button and a grey one for the docs. The header has no button then.
 - The list uses today's table. The Task column sits between Name and When to Use It. Long texts wrap to two lines, then cut off, with the full text in a tooltip.
 - The form is today's, one column, with the blue "Add Sub-Agent" across the bottom.
 
@@ -74,7 +76,7 @@ It's the one item that needs a designer's eye. It's in `visual_review.md`, next 
 
 `add_tools`
 
-- Two columns of cards on the left, "Kiln Tools" and "Connect a Server", and a 256px bar on the right. The cards are the app's option list, with icons.
+- Two columns of cards on the left, "Kiln Tools" and "Connect a Server", and a 272px bar on the right. The cards are the app's option list, with icons, and each card's text fits on one line.
 - **When it's narrow:** first the bar moves under the cards, then the two columns stack. The core choices always come first.
 - The bar is one bordered list. Each row is a button with a name, who made it, and one line of text.
 
@@ -88,7 +90,7 @@ These differ from the comps `assistant` and `assistant_signed_out`.
 
 - **Login screen:** two equal choices, each with its logos or icon, a title, one short text and a button. Both buttons are outlined in the primary color (`btn-outline btn-primary`) and have the same size, because neither choice is the main one. The page has them side by side with a line and "or" between them, "Connect Your Agent" on the left. In the side panel, the dialog and a window under 1024px they're stacked, with "Connect Your Agent" first. Both fit in the side panel without scrolling in a window 720px high.
 - **Logos:** Claude, Codex (OpenAI's logo) and OpenCode, in black, the same visual size and evenly spaced. OpenCode's is the official file, unchanged: near-black (#1F1F1F) with its gray inner shade.
-- **Welcome screen:** a small gray centered line under "Or just ask", with the logos of Claude and Codex in front of their names. In the side panel it's the same line, which wraps after "Also in" at the panel's narrowest widths. It never pushes the message box off the screen.
+- **Welcome screen:** a small gray centered line under "Or ask about any task in your project.", with the logos of Claude and Codex in front of their names. In the side panel it's the same line, which wraps after "Also in" at the panel's narrowest widths. It never pushes the message box off the screen.
 
 ## Design sprint: how people reach Compare
 
@@ -111,8 +113,8 @@ A is one link, and it removes the weak landing. C is worth another look if peopl
 | Element | Control |
 |---|---|
 | Page headers, breadcrumbs, header buttons | `AppPage` |
-| Headers of the sections on Optimize | `SettingsHeader` |
-| Run Configs without run configs, each choice on the Assistant's login screen | `Intro` |
+| Headers of the sections on Optimize, and of the charts on Run Configs and Compare | `SettingsHeader` |
+| Run Configs without run configs, Sub-Agents without sub-agents, each choice on the Assistant's login screen | `Intro` |
 | Card shown before there are scores, banner on Evals | `Banner` |
 | Commands | `Output` |
 | Choices on Add Tools | `OptionList` |

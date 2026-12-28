@@ -58,7 +58,7 @@ describe("SidebarRailItem", () => {
     })
     const anchor = container.querySelector("a")
     expect(anchor?.getAttribute("aria-current")).toBe("page")
-    expect(anchor?.className).toContain("bg-base-300")
+    expect(anchor?.className).toContain("bg-neutral")
   })
 
   it("has no aria-current when not active and uses the hover background", () => {

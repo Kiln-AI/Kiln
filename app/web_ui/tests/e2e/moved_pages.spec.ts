@@ -18,14 +18,14 @@ type MovedPage = {
 
 const MOVED_PAGES: MovedPage[] = [
   {
-    heading: "Create Run Configuration",
+    heading: "Create Run Config",
     oldPath: ({ project, task }) =>
       `/optimize/${project}/${task}/run_config/create`,
     newPath: ({ project, task }) => `/run_configs/${project}/${task}/create`,
     query: () => "?model=openai%2Fgpt_4o",
   },
   {
-    heading: "Run Configuration",
+    heading: "Run Config",
     oldPath: ({ project, task, runConfig }) =>
       `/optimize/${project}/${task}/run_config/${runConfig}`,
     newPath: ({ project, task, runConfig }) =>
@@ -53,7 +53,7 @@ const MOVED_PAGES: MovedPage[] = [
     query: () => "?name=refund_agent&description=Decides%20on%20refunds",
   },
   {
-    heading: "Kiln Task as Sub-Agent",
+    heading: "Sub-Agent",
     oldPath: ({ project, subAgent }) =>
       `/tools/${project}/kiln_task/${subAgent}`,
     newPath: ({ project, subAgent }) => `/sub_agents/${project}/${subAgent}`,

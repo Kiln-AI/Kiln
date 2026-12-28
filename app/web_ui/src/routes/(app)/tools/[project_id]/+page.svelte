@@ -233,7 +233,7 @@
 <div class="max-w-[1400px]">
   <AppPage
     title="Tools"
-    subtitle="Connect your project to tools such as RAG systems, Kiln Tasks, and MCP servers"
+    subtitle="The tools your agents can use."
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp"
     breadcrumbs={[
@@ -293,9 +293,9 @@
                   >Search tools retrieve information from your Kiln document
                   library.
                   {#if search_tools.length == 1}
-                    One search tool available
+                    One search tool available.
                   {:else}
-                    {search_tools.length} search tools available
+                    {search_tools.length} search tools available.
                   {/if}
                   <InfoTooltip
                     tooltip_text="Tools: {search_tools
@@ -330,17 +330,17 @@
                 <td class="font-medium">Kiln Tasks as Sub-Agents</td>
                 <td class="text-sm">Kiln Tasks</td>
                 <td class="text-sm"
-                  >Tools that run Kiln tasks using specified configurations.
+                  >Tasks that your other tasks can call.
                   {#if unarchived_kiln_task_tools.length == 0}
-                    No sub-agents available
+                    No sub-agents available.
                   {:else if unarchived_kiln_task_tools.length == 1}
-                    One sub-agent available
+                    One sub-agent available.
                   {:else}
-                    {unarchived_kiln_task_tools.length} sub-agents available
+                    {unarchived_kiln_task_tools.length} sub-agents available.
                   {/if}
                   {#if unarchived_kiln_task_tools.length > 0}
                     <InfoTooltip
-                      tooltip_text="Tools: {unarchived_kiln_task_tools
+                      tooltip_text="Sub-agents: {unarchived_kiln_task_tools
                         .map((tool) => tool.tool_name)
                         .join(', ')}"
                       no_pad={true}

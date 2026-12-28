@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures"
+import { pick } from "../../page_actions"
 
 test.describe("Sub-agents and tool servers", () => {
   /* @act
@@ -13,13 +14,13 @@ test.describe("Sub-agents and tool servers", () => {
   ## Hints
   - Route is /sub_agents/{project_id}
   - Title is "Sub-Agents"
-  - Subtitle is "Tasks that your other tasks can call to do part of the work."
-  - Empty state shows "No Sub-Agents Yet" heading
-  - "Add Sub-Agent" action button links to /sub_agents/{project_id}/add
+  - Subtitle is "Hand off work to a sub-agent with its own context."
+  - Empty state is titled "Split Up Complex Work"
+  - Its "Add Sub-Agent" button is a link to /sub_agents/{project_id}/add
 
   ## Assertions
   - Page heading "Sub-Agents" is visible.
-  - "No Sub-Agents Yet" text is visible.
+  - "Split Up Complex Work" text is visible.
   - "Add Sub-Agent" opens the add page.
   */
   test("sub-agents list shows empty state", async ({
@@ -39,17 +40,16 @@ test.describe("Sub-agents and tool servers", () => {
       }),
     ).toBeVisible()
 
-    await expect(page.getByText("No Sub-Agents Yet")).toBeVisible()
+    await expect(page.getByText("Split Up Complex Work")).toBeVisible()
 
-    await page.getByRole("button", { name: "Add Sub-Agent" }).click()
+    await page.getByRole("link", { name: "Add Sub-Agent" }).click()
     await expect(page).toHaveURL(`/sub_agents/${project.id}/add`)
   })
 
   /* @act
   ## Goals
-  The Add Sub-Agent page loads and shows the form with the task selector and
-  the submit button. The Name and When to Use It fields should appear only
-  after a task is selected.
+  The Add Sub-Agent page loads and shows the form with only the task selector.
+  The other fields and the submit button appear once a task is selected.
 
   ## Fixtures
   - registeredUser
@@ -65,8 +65,10 @@ test.describe("Sub-agents and tool servers", () => {
 
   ## Assertions
   - Page heading "Add Sub-Agent" is visible.
-  - "Add Sub-Agent" submit button is visible.
   - The Task label is visible.
+  - Without a task, the "Add Sub-Agent" submit button isn't visible.
+  - After a task is selected, the Name and When to Use It fields and the submit
+    button are visible.
   */
   test("add sub-agent page loads with form", async ({
     page,
@@ -74,7 +76,8 @@ test.describe("Sub-agents and tool servers", () => {
     seededProjectWithTask,
   }) => {
     void registeredUser
-    const { project } = seededProjectWithTask
+    const { project, task } = seededProjectWithTask
+    const submit = page.getByRole("button", { name: "Add Sub-Agent" })
 
     await page.goto(`/sub_agents/${project.id}/add`)
 
@@ -86,52 +89,22 @@ test.describe("Sub-agents and tool servers", () => {
     ).toBeVisible()
 
     await expect(page.getByText("Task", { exact: true })).toBeVisible()
+    await expect(submit).toBeHidden()
 
-    await expect(
-      page.getByRole("button", { name: "Add Sub-Agent" }),
-    ).toBeVisible()
-  })
+    await pick(page, "Task", task.name)
 
-  /* @act
-  ## Goals
-  Submitting the Add Sub-Agent form without selecting a task shows a
-  validation error message.
+    await expect(page.locator("#task_name")).toBeVisible()
+    await expect(page.locator("#task_description")).toBeVisible()
+    await expect(submit).toBeVisible()
 
-  ## Fixtures
-  - registeredUser
-  - seededProjectWithTask
-
-  ## Hints
-  - Route is /sub_agents/{project_id}/add
-  - Click "Add Sub-Agent" without selecting a task
-  - Error message "Please select a task." appears
-
-  ## Assertions
-  - After clicking Add Sub-Agent with no task selected, "Please select a task." error is visible.
-  */
-  test("add sub-agent validates required task", async ({
-    page,
-    registeredUser,
-    seededProjectWithTask,
-  }) => {
-    void registeredUser
-    const { project } = seededProjectWithTask
-
-    await page.goto(`/sub_agents/${project.id}/add`)
-
-    await expect(
-      page.getByRole("button", { name: "Add Sub-Agent" }),
-    ).toBeVisible()
-
-    await page.getByRole("button", { name: "Add Sub-Agent" }).click()
-
-    await expect(page.getByText("Please select a task.")).toBeVisible()
+    // Navigate away to prevent teardown race with page form handlers
+    await page.goto("about:blank")
   })
 
   /* @act
   ## Goals
   The sub-agent detail page loads for an API-seeded sub-agent and shows
-  tool properties (ID, Tool Name, Tool Description) and task properties.
+  its properties (ID, Name, When to Use It) and its task.
 
   ## Fixtures
   - registeredUser
@@ -142,17 +115,16 @@ test.describe("Sub-agents and tool servers", () => {
   - First create a run config via POST /api/projects/{project_id}/tasks/{task_id}/run_configs
   - Then seed a sub-agent via POST /api/projects/{project_id}/kiln_task_tool
   - Route is /sub_agents/{project_id}/{tool_server_id}
-  - Page title is "Kiln Task as Sub-Agent"
-  - Subtitle shows "Name: {tool_name}"
-  - Tool Properties section shows ID, Tool Name, Tool Description
-  - Task Properties section shows task info
+  - Page title is "Sub-Agent"
+  - Subtitle shows the sub-agent's name
+  - Properties section shows ID, Name, When to Use It
+  - Task section shows task info
   - "Clone" and "Archive" action buttons are visible
 
   ## Assertions
-  - Page heading "Kiln Task as Sub-Agent" is visible.
-  - Tool name is visible in subtitle.
-  - "Tool Properties" section heading is visible.
-  - "Task Properties" section heading is visible.
+  - Page heading "Sub-Agent" is visible.
+  - The sub-agent's name is visible in the subtitle.
+  - "Properties", "When to Use It" and "Task" are visible.
   - "Clone" button is visible.
   - "Archive" button is visible.
   */
@@ -204,15 +176,19 @@ test.describe("Sub-agents and tool servers", () => {
 
     await expect(
       page.getByRole("heading", {
-        name: "Kiln Task as Sub-Agent",
+        name: "Sub-Agent",
         exact: true,
       }),
     ).toBeVisible()
 
-    await expect(page.getByText("Name: test_tool")).toBeVisible()
+    await expect(
+      page.getByRole("paragraph").filter({ hasText: "test_tool" }),
+    ).toBeVisible()
 
-    await expect(page.getByText("Tool Properties")).toBeVisible()
-    await expect(page.getByText("Task Properties")).toBeVisible()
+    // Each property's name shares its element with its tooltip's text.
+    for (const text of [/^Properties$/, /^\s*When to Use It/, /^Task$/]) {
+      await expect(page.getByText(text)).toBeVisible()
+    }
 
     await expect(page.getByRole("button", { name: "Clone" })).toBeVisible()
 
@@ -292,7 +268,7 @@ test.describe("Sub-agents and tool servers", () => {
 
     await expect(
       page.getByRole("heading", {
-        name: "Kiln Task as Sub-Agent",
+        name: "Sub-Agent",
         exact: true,
       }),
     ).toBeVisible()

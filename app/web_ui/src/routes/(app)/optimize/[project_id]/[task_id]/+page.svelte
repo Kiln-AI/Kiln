@@ -9,7 +9,7 @@
   import { create_task_evals } from "$lib/stores/task_evals"
   import type { Task } from "$lib/types"
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
-  import { build_lineage_graph } from "$lib/utils/lineage/lineage_graph"
+  import { has_experiment_evolution } from "$lib/utils/lineage/lineage_graph"
   import AppPage from "../../../app_page.svelte"
   import HarnessTunerCard from "./harness_tuner_card.svelte"
   import ManualTuning from "./manual_tuning.svelte"
@@ -57,7 +57,7 @@
     $run_configs_by_task_composite_id[
       get_task_composite_id(project_id, task_id)
     ] ?? []
-  $: has_evolution = build_lineage_graph(run_configs).edges.length > 0
+  $: has_evolution = has_experiment_evolution(run_configs)
 
   $: agentInfo.set({
     name: "Optimize",
@@ -67,7 +67,7 @@
 
 <AppPage
   title="Optimize"
-  subtitle="Make your agent better, cheaper or faster."
+  subtitle="Make your agent better, cheaper, or faster."
   sub_subtitle="Read the Docs"
   sub_subtitle_link="https://docs.kiln.app/docs/optimizers"
 >

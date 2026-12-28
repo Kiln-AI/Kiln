@@ -282,7 +282,7 @@
                 />
                 <FormElement
                   inputType="input"
-                  label="Run Configuration Name"
+                  label="Run Config Name"
                   id="run_config_name"
                   bind:value={run_config_name}
                   description="A name to identify this run config."

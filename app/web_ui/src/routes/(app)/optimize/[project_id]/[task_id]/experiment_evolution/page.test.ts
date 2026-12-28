@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render } from "@testing-library/svelte"
+import { cleanup, render, screen } from "@testing-library/svelte"
 import { tick } from "svelte"
+import { get_task_composite_id } from "$lib/stores"
+import { run_configs_by_task_composite_id } from "$lib/stores/run_configs_store"
+import { make_agent_config } from "$lib/utils/lineage/__tests__/lineage_fixtures"
 
 const { mockPage, set_task, run_config_loads } = vi.hoisted(() => {
   type PageValue = { params: Record<string, string>; url: URL }
@@ -67,6 +70,7 @@ describe("Experiment Evolution +page.svelte", () => {
   afterEach(() => {
     cleanup()
     run_config_loads.length = 0
+    run_configs_by_task_composite_id.set({})
   })
 
   it("ignores an older load of the same task after navigating away and back", async () => {
@@ -87,6 +91,34 @@ describe("Experiment Evolution +page.svelte", () => {
     await settle()
     expect(container.querySelector(".loading-spinner")).toBeNull()
     expect(container.textContent).not.toContain("stale failure")
-    expect(container.textContent).toContain("No Run Configurations Yet")
+    expect(container.textContent).toContain("No Run Configs Yet")
+  })
+
+  it.each([
+    {
+      name: "there are no run configs",
+      run_configs: [],
+      title: "No Run Configs Yet",
+      button: ["Create Run Config", "/run_configs/proj1/task_a/create"],
+    },
+    {
+      name: "no run config has a parent",
+      run_configs: [make_agent_config({ id: "rc_1", name: "v1" })],
+      title: "See How Your Agent Evolves",
+      button: ["Open Run Configs", "/run_configs/proj1/task_a"],
+    },
+  ])("has a next step when $name", async ({ run_configs, title, button }) => {
+    set_task("task_a")
+    run_configs_by_task_composite_id.set({
+      [get_task_composite_id("proj1", "task_a")]: run_configs,
+    })
+    render(Page)
+    run_config_loads.at(-1)?.resolve()
+    await settle()
+
+    expect(screen.getByText(title)).toBeTruthy()
+    const link = screen.getByRole("link", { name: button[0] })
+    expect(link.getAttribute("href")).toBe(button[1])
+    expect(link.classList.contains("btn-primary")).toBe(true)
   })
 })

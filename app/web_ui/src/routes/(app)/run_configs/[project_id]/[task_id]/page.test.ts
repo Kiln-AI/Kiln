@@ -111,10 +111,15 @@ const list_heading = () =>
 const dialog_shown = () =>
   screen.getByTestId("create-new-run-config-dialog-stub").dataset.shown
 
-function set_run_configs(...ids: string[]) {
+/** `parents` has the ID of a run config's parent, by the run config's ID. */
+function set_run_configs(ids: string[], parents: Record<string, string> = {}) {
   run_configs_by_task_composite_id.set({
     [get_task_composite_id("proj1", "task1")]: ids.map((id) =>
-      make_agent_config({ id, name: `Config ${id}` }),
+      make_agent_config({
+        id,
+        name: `Config ${id}`,
+        derived_from: parents[id] ? [parents[id]] : [],
+      }),
     ),
   })
 }
@@ -161,7 +166,7 @@ describe("Run Configs +page.svelte entry points to Experiment Evolution", () => 
     mockGoto.mockReset()
     mockLoadTask.mockReset()
     mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
-    set_run_configs("rc_1")
+    set_run_configs(["rc_1", "rc_2"], { rc_2: "rc_1" })
   })
 
   afterEach(() => {
@@ -169,24 +174,26 @@ describe("Run Configs +page.svelte entry points to Experiment Evolution", () => 
     run_configs_by_task_composite_id.set({})
   })
 
-  it("links to the page from the end of the list's subtitle", async () => {
-    await render_page()
+  const link_to_page = () =>
+    screen.queryByRole("link", { name: "See Experiment Evolution" })
 
-    const link = screen.getByRole("link", { name: "See experiment evolution." })
-    expect(link.getAttribute("href")).toBe(LINEAGE_PATH)
-    expect(link.parentElement?.textContent?.trim()).toMatch(
-      /^Compare run configs to find the best one\.\s*See experiment evolution\.$/,
-    )
-  })
-
-  it("keeps the subtitle link in select mode", async () => {
-    set_run_configs("rc_1", "rc_2")
+  it("links to the page under the list's title, in select mode too", async () => {
     await render_page()
+    expect(link_to_page()?.getAttribute("href")).toBe(LINEAGE_PATH)
 
     await fireEvent.click(screen.getByRole("button", { name: "Compare" }))
-    expect(
-      screen.getByRole("link", { name: "See experiment evolution." }),
-    ).toBeTruthy()
+    expect(link_to_page()).toBeTruthy()
+  })
+
+  it("has no way to the page when no run config has a parent", async () => {
+    set_run_configs(["rc_1", "rc_2"])
+    const { container } = await render_page()
+    expect(list_heading()).toBeTruthy()
+    expect(link_to_page()).toBeNull()
+    expect(await open_row_menu(container)).toEqual([
+      "Clone",
+      "Set as Task Default",
+    ])
   })
 
   it("opens the page with the row's run config selected from its menu", async () => {
@@ -213,7 +220,7 @@ describe("Run Configs +page.svelte", () => {
     mockGoto.mockReset()
     mockLoadTask.mockReset()
     mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
-    set_run_configs(...RUN_CONFIG_IDS)
+    set_run_configs(RUN_CONFIG_IDS)
   })
 
   afterEach(() => {
@@ -256,6 +263,30 @@ describe("Run Configs +page.svelte", () => {
     await render_page()
     await click_row("rc_2")
     expect(mockGoto.mock.calls).toEqual([["/run_configs/proj1/task1/rc_2"]])
+  })
+
+  /** The page's blue buttons, from top to bottom. */
+  const primary_buttons = () =>
+    [...document.querySelectorAll(".btn-primary")].map((primary) =>
+      primary.textContent?.trim(),
+    )
+
+  it("compares only once two are selected, and has one blue button at most", async () => {
+    await render_page()
+    expect(primary_buttons()).toEqual(["Create Run Config"])
+
+    await fireEvent.click(button("Compare"))
+    expect(primary_buttons()).toEqual([])
+    await click_row("rc_1")
+    expect(primary_buttons()).toEqual([])
+    expect(screen.queryByRole("button", { name: "Compare" })).toBeNull()
+    await click_row("rc_2")
+    expect(primary_buttons()).toEqual(["Compare"])
+    await click_row("rc_2")
+    expect(primary_buttons()).toEqual([])
+
+    await fireEvent.click(button("Cancel Selection"))
+    expect(primary_buttons()).toEqual(["Create Run Config"])
   })
 
   it("compares the selected run configs, 10 at most", async () => {
@@ -315,7 +346,7 @@ describe("what Run Configs shows, by how many the task has", () => {
     mockAgentInfo.mock.lastCall![0].description
 
   it("explains run configs when there are none, with one button", async () => {
-    set_run_configs()
+    set_run_configs([])
     await render_page()
     expect(parts()).toEqual({ ...NOTHING, empty_state: true })
     expect(assistant_context()).not.toMatch(/list|chart|compare/i)
@@ -328,7 +359,7 @@ describe("what Run Configs shows, by how many the task has", () => {
   })
 
   it("shows only the list when there's one", async () => {
-    set_run_configs("rc_1")
+    set_run_configs(["rc_1"])
     await render_page()
     expect(parts()).toEqual({ ...NOTHING, list: true })
     expect(button("Create Run Config")).toBeTruthy()
@@ -338,7 +369,7 @@ describe("what Run Configs shows, by how many the task has", () => {
   })
 
   it("compares them once there are two, with or without scores", async () => {
-    set_run_configs("rc_1", "rc_2")
+    set_run_configs(["rc_1", "rc_2"])
     await render_page()
     expect(parts()).toEqual({
       empty_state: false,
@@ -350,10 +381,10 @@ describe("what Run Configs shows, by how many the task has", () => {
   })
 
   it("shows the list as soon as the first one is created", async () => {
-    set_run_configs()
+    set_run_configs([])
     await render_page()
     await fireEvent.click(button("Create Run Config"))
-    set_run_configs("rc_1")
+    set_run_configs(["rc_1"])
     await tick()
     expect(parts()).toEqual({ ...NOTHING, list: true })
     expect(screen.getByText("Config rc_1")).toBeTruthy()
@@ -371,7 +402,7 @@ describe("what Run Configs shows, by how many the task has", () => {
     expect(parts()).toEqual(NOTHING)
     expect(assistant_context()).not.toMatch(/none|list/i)
 
-    set_run_configs(...ids)
+    set_run_configs(ids)
     await tick()
     expect(parts()).toEqual(NOTHING)
     run_configs_loaded()
@@ -394,7 +425,7 @@ describe("the link that opens the dialog on Run Configs", () => {
     mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
     mockGoto.mockReset()
     mockGoto.mockImplementation((href: string) => open_url(href))
-    set_run_configs()
+    set_run_configs([])
   })
 
   afterEach(() => {
@@ -409,7 +440,7 @@ describe("the link that opens the dialog on Run Configs", () => {
     ["none", []],
     ["one", ["rc_1"]],
   ])("opens it when the task has %s", async (_, ids) => {
-    set_run_configs(...ids)
+    set_run_configs(ids)
     open_url(LINK)
     await render_page()
     expect(dialog_shown()).toBe("true")

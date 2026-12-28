@@ -747,7 +747,7 @@
             current_eval_config_id={evaluator?.current_config_id}
             bind:eval_state
             interactive={true}
-            title="Compare Run Configurations"
+            title="Compare Run Configs"
             on_add_run_config={() => {
               create_new_run_config_dialog?.show()
             }}
@@ -790,7 +790,7 @@
 
 <CreateNewRunConfigDialog
   bind:this={create_new_run_config_dialog}
-  subtitle="Compare multiple run configurations to find which one produces the highest scores on your eval's test dataset."
+  subtitle="Compare multiple run configs to find which one produces the highest scores on your eval's test dataset."
   {project_id}
   {task}
   new_run_config_created={async () => {

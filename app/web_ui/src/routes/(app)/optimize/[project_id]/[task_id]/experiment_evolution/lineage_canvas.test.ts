@@ -100,7 +100,7 @@ function render_canvas(options: RenderOptions = {}) {
     },
   })
   const canvas = result.container.querySelector(
-    '[aria-label="Run config lineage graph"]',
+    '[aria-label="Experiment evolution graph"]',
   ) as HTMLElement
   const select = vi.fn()
   const close = vi.fn()

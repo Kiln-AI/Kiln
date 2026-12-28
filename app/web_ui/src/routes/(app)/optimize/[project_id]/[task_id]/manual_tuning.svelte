@@ -11,7 +11,7 @@
 <div class="flex flex-col gap-4">
   <SettingsHeader
     title="Manual Tuning"
-    subtitle="Change one part of your agent yourself."
+    subtitle="Improve one part of your agent at a time."
     show_divider={false}
   />
   <div class="cards">

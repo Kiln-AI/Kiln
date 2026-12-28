@@ -6,6 +6,8 @@
   import { page } from "$app/stores"
   import { goto } from "$app/navigation"
   import type { KilnTaskToolDescription } from "$lib/types"
+  import SubAgentsIcon from "$lib/ui/icons/sub_agents_icon.svelte"
+  import Intro from "$lib/ui/intro.svelte"
   import Warning from "$lib/ui/warning.svelte"
   import { formatDate } from "$lib/utils/formatters"
   import { ui_state } from "$lib/stores"
@@ -22,9 +24,14 @@
     description: `Sub-agents of project ID ${project_id}. Lists the Kiln tasks that other tasks of the project can call as a tool (also called Kiln task tools).`,
   })
 
+  const DOCS_URL =
+    "https://docs.kiln.app/docs/agents#multi-actor-interaction-aka-subtasks"
+
   let kiln_task_tools: KilnTaskToolDescription[] | null = null
   let loading = true
   let error: KilnError | null = null
+
+  $: is_empty = !loading && !error && !kiln_task_tools?.length
 
   onMount(async () => {
     await fetch_kiln_task_tools()
@@ -73,19 +80,21 @@
 <div class="max-w-[1400px]">
   <AppPage
     title="Sub-Agents"
-    subtitle="Tasks that your other tasks can call to do part of the work."
+    subtitle="Hand off work to a sub-agent with its own context."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.app/docs/agents#multi-actor-interaction-aka-subtasks"
+    sub_subtitle_link={DOCS_URL}
     breadcrumbs={[
       run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     ]}
-    action_buttons={[
-      {
-        label: "Add Sub-Agent",
-        href: add_sub_agent_link(project_id),
-        primary: true,
-      },
-    ]}
+    action_buttons={is_empty
+      ? []
+      : [
+          {
+            label: "Add Sub-Agent",
+            href: add_sub_agent_link(project_id),
+            primary: true,
+          },
+        ]}
   >
     {#if loading}
       <div class="w-full min-h-[50vh] flex justify-center items-center">
@@ -100,14 +109,34 @@
           {error.getMessage() || "An unknown error occurred"}
         </div>
       </div>
-    {:else if !kiln_task_tools || kiln_task_tools.length === 0}
-      <div class="flex flex-col items-center justify-center min-h-[60vh]">
-        <div class="text-center">
-          <div class="text-2xl font-bold mb-2">No Sub-Agents Yet</div>
-          <div class="text-gray-500 mb-6">
-            Add a sub-agent, and your tasks can call it to do part of the work.
+    {:else if is_empty}
+      <div class="flex flex-col items-center justify-center min-h-[50vh]">
+        <Intro
+          title="Split Up Complex Work"
+          description_paragraphs={[
+            "A sub-agent is a task your other tasks can call, with its own model, prompt, tools, and context.",
+            "Hand off parts of a big job to keep each agent focused.",
+          ]}
+          action_buttons={[
+            {
+              label: "Add Sub-Agent",
+              href: add_sub_agent_link(project_id),
+              is_primary: true,
+            },
+            {
+              label: "Docs & Guide",
+              href: DOCS_URL,
+              is_primary: false,
+              new_tab: true,
+            },
+          ]}
+        >
+          <div slot="icon">
+            <div class="h-12 w-12">
+              <SubAgentsIcon />
+            </div>
           </div>
-        </div>
+        </Intro>
       </div>
     {:else}
       <div class="overflow-x-auto rounded-lg border mt-4">
@@ -122,7 +151,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each kiln_task_tools as tool}
+            {#each kiln_task_tools ?? [] as tool}
               <tr
                 class="hover:bg-base-200 cursor-pointer"
                 on:click={() => navigateToToolDetails(tool)}

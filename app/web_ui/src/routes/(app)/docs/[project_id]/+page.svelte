@@ -8,14 +8,14 @@
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
   $: agentInfo.set({
-    name: "Documents & Search",
+    name: "Docs & Search",
     description: `Documents and search home page for project ID ${project_id}. Provides access to document library, extractors, and search tool (RAG) configuration.`,
   })
 </script>
 
 <AppPage
-  title="Documents & Search"
-  subtitle="Add searchable knowledge to your tasks"
+  title="Docs & Search"
+  subtitle="Add searchable knowledge to your tasks."
   limit_max_width
   sub_subtitle="Read the Docs"
   sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag"

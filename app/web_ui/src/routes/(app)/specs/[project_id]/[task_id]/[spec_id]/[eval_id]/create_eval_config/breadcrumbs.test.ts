@@ -49,7 +49,7 @@ describe("buildCreateEvalBreadcrumbs", () => {
     expect(crumbs[2].href).toBe("/specs/proj1/task1/legacy/eval1/eval_configs")
   })
 
-  it("appends the Compare Run Configurations crumb for next_page=compare_run_configs", () => {
+  it("appends the Compare Run Configs crumb for next_page=compare_run_configs", () => {
     const crumbs = buildCreateEvalBreadcrumbs(
       "proj1",
       "task1",
@@ -62,7 +62,7 @@ describe("buildCreateEvalBreadcrumbs", () => {
       "Evals",
       "My Spec",
       "Eval",
-      "Compare Run Configurations",
+      "Compare Run Configs",
     ])
   })
 })

@@ -17,7 +17,7 @@
     {
       icon: OptimizeIcon,
       title: "Cut costs",
-      subtitle: "Cheaper models or fine-tuning",
+      subtitle: "Same quality for less",
       prompt: "Help me reduce costs for running my task",
     },
     {
@@ -98,8 +98,7 @@
 
     <!-- Footer -->
     <p class="text-sm text-center text-gray-500 font-light mt-4">
-      <span class="font-medium">Or just ask</span> — I can work with any task in
-      your project.
+      Or ask about any task in your project.
     </p>
     <div class="mt-4">
       <ConnectAgentHint />

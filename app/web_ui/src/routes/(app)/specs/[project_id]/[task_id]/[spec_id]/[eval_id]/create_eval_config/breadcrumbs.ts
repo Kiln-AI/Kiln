@@ -41,7 +41,7 @@ export function buildCreateEvalBreadcrumbs(
     })
   } else if (next_page === "compare_run_configs") {
     crumbs.push({
-      label: "Compare Run Configurations",
+      label: "Compare Run Configs",
       href: `/specs/${project_id}/${task_id}/${spec_id}/${eval_id}/compare_run_configs`,
     })
   }

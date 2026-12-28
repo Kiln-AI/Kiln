@@ -130,7 +130,7 @@
       sortable: true,
       sortKey: "type",
       tooltip:
-        "How the prompt was created. 'Frozen' means it's a fixed snapshot of the task prompt from a saved run configuration.",
+        "How the prompt was created. 'Frozen' means it's a fixed snapshot of the task prompt from a saved run config.",
     },
     { key: "prompt_preview", label: "Prompt Preview", sortable: false },
     {
@@ -280,7 +280,7 @@
                           width="w-56"
                           items={[
                             {
-                              label: "Create Run Configuration",
+                              label: "Create Run Config",
                               onclick: () =>
                                 goto(
                                   create_run_config_link(project_id, task_id, {

@@ -17,7 +17,7 @@
 
   $: item_class = `relative flex items-center justify-center ${
     nested ? "w-8" : "w-10"
-  } h-8 xl:h-9 rounded-md ${active ? "bg-base-300" : "hover:bg-base-300/50"}`
+  } h-8 xl:h-9 rounded-md ${active ? "bg-neutral" : "hover:bg-base-300/50"}`
   $: icon_class = `${nested ? "w-[18px] h-[18px]" : "w-5 h-5"} block`
 </script>
 

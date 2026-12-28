@@ -69,8 +69,9 @@ async function open_page(query = "") {
 const name_field = () => screen.getByLabelText<HTMLInputElement>("Name")
 const when_to_use_it_field = () =>
   screen.getByLabelText<HTMLTextAreaElement>("When to Use It")
-const submit = () =>
-  fireEvent.click(screen.getByRole("button", { name: /^Add Sub-Agent/ }))
+const submit_button = () =>
+  screen.getByRole("button", { name: /^Add Sub-Agent/ })
+const submit = () => fireEvent.click(submit_button())
 
 describe("Add Sub-Agent +page.svelte", () => {
   beforeEach(() => {
@@ -106,6 +107,24 @@ describe("Add Sub-Agent +page.svelte", () => {
     ])
   })
 
+  it("asks for a task first, and has a submit button once there is one", async () => {
+    await open_page()
+    // Without the app's CSS, only the class tells.
+    const has_submit = () => !submit_button().classList.contains("hidden")
+    const task_field = screen.getByRole("listbox", { name: "Task" })
+    expect(task_field.textContent).toContain("Select a task")
+    expect(has_submit()).toBe(false)
+
+    // Off until the tasks load.
+    await vi.waitFor(() => expect(task_field.tabIndex).toBe(0))
+    await fireEvent.click(task_field)
+    await fireEvent.mouseDown(
+      await screen.findByRole("option", { name: /Refund Check/ }),
+    )
+    await vi.waitFor(() => expect(has_submit()).toBe(true))
+    expect(name_field().value).toBe("refund_check")
+  })
+
   it("adds the sub-agent that a clone link fills in, and opens the list", async () => {
     await open_page(PREFILLED)
     await vi.waitFor(() => expect(name_field().value).toBe("reply_checker"))
@@ -131,7 +150,7 @@ describe("Add Sub-Agent +page.svelte", () => {
     )
   })
 
-  it("doesn't add one without saying when to use it", async () => {
+  it("doesn't add one without a description of when to use it", async () => {
     await open_page("?task_id=task2&run_config_id=rc_9")
     // The name starts as the task's.
     await vi.waitFor(() => expect(name_field().value).toBe("refund_check"))
@@ -142,6 +161,7 @@ describe("Add Sub-Agent +page.svelte", () => {
         true,
       ),
     )
+    expect(screen.getByText("Please describe when to use it.")).toBeTruthy()
     expect(mock_post).not.toHaveBeenCalled()
   })
 })

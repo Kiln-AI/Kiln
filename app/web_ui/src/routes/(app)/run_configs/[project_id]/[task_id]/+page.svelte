@@ -51,6 +51,7 @@
     type ChartUrlState,
   } from "$lib/utils/compare/chart_url"
   import { MAX_COLUMNS } from "$lib/utils/compare/compare_url"
+  import { has_experiment_evolution } from "$lib/utils/lineage/lineage_graph"
   import RunConfigsOverview from "./run_configs_overview.svelte"
 
   import { agentInfo } from "$lib/agent"
@@ -76,6 +77,7 @@
   /** The chart's metrics and scales, which are also in the URL. */
   let axes = read_chart_url($page.url.searchParams)
 
+  const MIN_TO_COMPARE = 2
   let select_mode: boolean = false
   let selected_run_configs: Set<string> = new Set()
 
@@ -89,7 +91,7 @@
   }
 
   function handleCompare() {
-    if (selected_run_configs.size === 0) return
+    if (selected_run_configs.size < MIN_TO_COMPARE) return
     goto(
       compare_run_configs_link(project_id, task_id, [...selected_run_configs]),
     )
@@ -169,7 +171,8 @@
     ] || []
 
   $: is_empty = !loading && !error && run_configs.length === 0
-  $: can_compare = run_configs.length > 1
+  $: can_compare = run_configs.length >= MIN_TO_COMPARE
+  $: has_evolution = has_experiment_evolution(run_configs)
 
   /** What the Assistant is told is on the page, by how many run configs it has. */
   function describe_contents(count: number): string {
@@ -401,7 +404,7 @@
   title="Run Configs"
   subtitle="Saved configs for running your task: model, prompt, tools, and more."
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.app/docs/optimizers"
+  sub_subtitle_link="https://docs.kiln.app/docs/evals-and-specs/evaluations#finding-the-ideal-run-method"
   action_buttons={is_empty
     ? []
     : [
@@ -409,7 +412,7 @@
           label: "Create Run Config",
           disabled: loading || error !== null,
           handler: () => create_run_config_dialog?.show(),
-          primary: true,
+          primary: !select_mode,
         },
       ]}
 >
@@ -465,13 +468,14 @@
         <div class="flex flex-wrap items-center gap-x-8 gap-y-4">
           <div class="grow basis-80">
             <h2 class="text-lg font-medium text-gray-900">All Run Configs</h2>
-            <div class="text-sm text-gray-500">
-              Compare run configs to find the best one.
-              <a
-                href={experiment_lineage_link(project_id, task_id)}
-                class="link">See experiment evolution.</a
-              >
-            </div>
+            {#if has_evolution}
+              <div class="text-sm text-gray-500">
+                <a
+                  href={experiment_lineage_link(project_id, task_id)}
+                  class="link">See Experiment Evolution</a
+                >
+              </div>
+            {/if}
           </div>
           <div class="flex flex-wrap items-center gap-3 whitespace-nowrap">
             {#if select_mode}
@@ -488,7 +492,7 @@
                 Compare
               </button>
             {/if}
-            {#if selected_run_configs.size > 0}
+            {#if selected_run_configs.size >= MIN_TO_COMPARE}
               <button class="btn btn-primary btn-mid" on:click={handleCompare}>
                 Compare
               </button>
@@ -652,6 +656,7 @@
                                 config.id,
                               ),
                             ),
+                          hidden: !has_evolution,
                         },
                       ]}
                     />

@@ -177,7 +177,7 @@ export function tuner_readiness(
 
 - An eval is active when its spec's status is `active`, or when no spec points to it. It has a default judge when `current_config_id` is set. This is `measurable_evals` in Harness Tuner's `setup.py`. A comment in each names the other.
 - A default run config that no longer exists counts as no default.
-- "View Experiment Evolution" shows when `build_lineage_graph(run_configs).edges.length > 0`. That's the graph page's own test for its empty state.
+- Links to Experiment Evolution show when `has_experiment_evolution(run_configs)`, in `lineage_graph.ts`: the graph has at least one line to draw. That's the graph page's own test for its empty state. Run Configs and Compare use it too.
 - The commands: an ID that matches `/^[\w.-]+$/` is written as it is. Any other goes in single quotes, with `'` inside written as `'\''`.
 - The page's run configs are loaded fresh (`load_task_run_configs(…, true)`), as today: background jobs create some of them.
 
@@ -187,7 +187,7 @@ export function tuner_readiness(
 
 ## Sub-Agents, Add Tools, Dataset, Assistant
 
-- **Sub-Agents:** new texts, breadcrumbs and links in the moved files, and the Task column from `task_name`, which `KilnTaskToolDescription` already has.
+- **Sub-Agents:** new texts, an `Intro` for the empty list, breadcrumbs and links in the moved files, and the Task column from `task_name`, which `KilnTaskToolDescription` already has.
 - **The tool picker's group** is named by the API: `set_name` in `app/desktop/studio_server/tool_api.py`. `empty_group_label` in `tools_selector.svelte` must be the same text. Both change to "Kiln Tasks as Sub-Agents" in one commit.
 - **Add Tools:** two `OptionList`s and the example bar replace `FeatureCarousel` and `KilnSection`. The example data and handlers stay in the page. `FeatureCarousel` stays, because Add Search Tool uses it.
 - **Dataset:** one more entry in `action_buttons`, hidden while the dataset loads and when it's empty. The main Synthetic Data page gets a breadcrumb.
@@ -227,7 +227,9 @@ Follow the `knowledge-maintenance` skill. 14 files under `references/knowledge/`
 | `scored_run_config_count` | None, one, two on different evals, a half-run eval, only cost |
 | Run Configs overview | The four states, a failed run config, Retry, a new run config, a task switch |
 | Chart URL | Moved from Compare's tests, with the page's reload test |
-| The list | Moved tests. 10 can be selected, not 11 |
+| The list | Moved tests. 10 can be selected, not 11. Compare shows from two. Never two blue buttons |
+| Links to Experiment Evolution | On Run Configs and Compare, with and without a parent |
+| Sub-Agents | The empty list, and one with sub-agents. The form's button before and after a task is picked |
 | `tuner_readiness` | Default, deleted default, newest, none. Active, inactive and spec-less evals. No judge. Not loaded |
 | `tuner_commands` | Plain ID, space, `;`, `'` |
 | Tuner card | Each state's title, steps and buttons. Copy works, and copy refused |
@@ -242,7 +244,7 @@ Follow the `knowledge-maintenance` skill. 14 files under `references/knowledge/`
 
 1. Every old path lands on its new page with its query string, and Back works.
 2. From Run, each sidebar item can be clicked, in the wide and the narrow sidebar.
-3. Run Configs goes from "Create an Eval" to the chart once two run configs have scores.
+3. Run Configs goes from "Create Eval" to the chart once two run configs have scores.
 
 **Before the last review,** this must find nothing except the redirects, the copied docs articles and old specs:
 

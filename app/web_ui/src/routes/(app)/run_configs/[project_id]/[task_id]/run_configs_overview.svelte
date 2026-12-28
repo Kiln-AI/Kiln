@@ -93,14 +93,12 @@
   $: next_step =
     evals.length === 0
       ? {
-          description:
-            "Create an eval, and score at least two run configs with it to start comparing.",
-          button_label: "Create an Eval",
+          description: "Evals show which run config is best.",
+          button_label: "Create Eval",
           href: `${evals_href}/select_template`,
         }
       : {
-          description:
-            "Score at least two run configs with an eval to start comparing.",
+          description: "Score two or more with an eval to see which is best.",
           button_label: "Open Evals",
           href: evals_href,
         }

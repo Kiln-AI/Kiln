@@ -123,9 +123,9 @@ describe("Sub-Agents +page.svelte", () => {
   })
 
   it("is one level under Run Configs, and adds a sub-agent from its header", async () => {
-    mock_get.mockResolvedValue({ data: [] })
+    mock_get.mockResolvedValue({ data: [sub_agent("one")] })
     render(Page)
-    expect(await screen.findByText("No Sub-Agents Yet")).toBeTruthy()
+    await screen.findByRole("table")
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Sub-Agents",
@@ -137,6 +137,19 @@ describe("Sub-Agents +page.svelte", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Add Sub-Agent" }))
     expect(mock_goto.mock.calls).toEqual([["/sub_agents/proj1/add"]])
+  })
+
+  it("explains sub-agents when there are none, without a button in its header", async () => {
+    mock_get.mockResolvedValue({ data: [] })
+    render(Page)
+    expect(await screen.findByText("Split Up Complex Work")).toBeTruthy()
+
+    expect(screen.queryAllByRole("button")).toEqual([])
+    const add = screen.getByRole("link", { name: "Add Sub-Agent" })
+    expect(add.getAttribute("href")).toBe("/sub_agents/proj1/add")
+    expect(add.classList.contains("btn-primary")).toBe(true)
+    const docs = screen.getByRole("link", { name: "Docs & Guide" })
+    expect(docs.getAttribute("target")).toBe("_blank")
   })
 
   it("says why the list didn't load", async () => {

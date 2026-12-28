@@ -100,6 +100,11 @@ export function build_lineage_graph(configs: TaskRunConfig[]): LineageGraph {
   }
 }
 
+/** Whether Experiment Evolution has a line to draw, not only its empty state. */
+export function has_experiment_evolution(configs: TaskRunConfig[]): boolean {
+  return build_lineage_graph(configs).edges.length > 0
+}
+
 /** Every edge on any path from a root down to `id`, extra parents included. */
 export function ancestor_edge_ids(
   graph: LineageGraph,

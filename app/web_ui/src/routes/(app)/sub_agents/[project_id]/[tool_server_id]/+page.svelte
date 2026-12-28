@@ -203,14 +203,14 @@
     return [
       { name: "ID", value: tool.id || "N/A" },
       {
-        name: "Tool Name",
+        name: "Name",
         value: tool.name || "",
-        tooltip: "The tool name the model sees and calls.",
+        tooltip: "The name the model sees and calls.",
       },
       {
-        name: "Tool Description",
+        name: "When to Use It",
         value: tool.description || "",
-        tooltip: "The tool description the model sees.",
+        tooltip: "The model reads this to decide when to call it.",
       },
       {
         name: "Created At",
@@ -227,7 +227,7 @@
 
     return [
       { name: "ID", value: task.id || "N/A" },
-      { name: "Task Name", value: task.name || "N/A" },
+      { name: "Name", value: task.name || "N/A" },
     ]
   }
 
@@ -315,8 +315,8 @@
 
 <div class="max-w-[1400px]">
   <AppPage
-    title="Kiln Task as Sub-Agent"
-    subtitle={`Name: ${tool_server?.name || ""}`}
+    title="Sub-Agent"
+    subtitle={tool_server?.name}
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/agents#multi-actor-interaction-aka-subtasks"
     breadcrumbs={[
@@ -355,7 +355,7 @@
     {/if}
     {#if is_archived}
       <Warning
-        warning_message="This sub-agent is archived. You may unarchive it to use it again."
+        warning_message="This sub-agent is archived. Unarchive it to use it again."
         large_icon={true}
         warning_color="warning"
         outline={true}
@@ -382,18 +382,12 @@
         <div class="w-full xl:flex-1 flex flex-col gap-6">
           <PropertyList
             properties={get_tool_properties(tool_server)}
-            title="Tool Properties"
+            title="Properties"
           />
         </div>
         <div class="w-full xl:flex-shrink-0 xl:max-w-96 flex flex-col gap-6">
-          <PropertyList
-            properties={get_task_properties(task)}
-            title="Task Properties"
-          />
-          <PropertyList
-            properties={run_config_properties}
-            title="Run Configuration"
-          />
+          <PropertyList properties={get_task_properties(task)} title="Task" />
+          <PropertyList properties={run_config_properties} title="Run Config" />
         </div>
       </div>
     {:else}

@@ -114,7 +114,7 @@
 
 <div class="max-w-[1400px]">
   <AppPage
-    title="Run Configuration"
+    title="Run Config"
     subtitle={run_config?.name || "Untitled"}
     breadcrumbs={[run_configs_breadcrumb(project_id, task_id)]}
     action_buttons={[
@@ -152,11 +152,11 @@
 
 <EditDialog
   bind:this={edit_dialog}
-  name="Run Configuration"
+  name="Run Config"
   patch_url={`/api/projects/${project_id}/tasks/${task_id}/run_configs/${run_config_id}`}
   fields={[
     {
-      label: "Run Configuration Name",
+      label: "Run Config Name",
       description: "A name to identify this run config.",
       api_name: "name",
       value: run_config?.name || "",

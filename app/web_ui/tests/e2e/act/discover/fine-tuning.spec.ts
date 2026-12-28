@@ -125,14 +125,14 @@ test.describe("Fine-tuning", () => {
   ## Hints
   - Route is /fine_tune/{project_id}/{task_id}/create_finetune
   - Page shows "Step 1: Select Base Model to Fine-Tune"
-  - Page shows "Step 2: Configure Fine-Tuning Run Configuration"
+  - Page shows "Step 2: Configure Fine-Tuning Run Config"
   - Has "Reset" and "Docs & Guide" action buttons
   - Has a "Fine Tunes" breadcrumb
 
   ## Assertions
   - Page heading "Create a New Fine Tune" is visible.
   - "Step 1: Select Base Model to Fine-Tune" text is visible.
-  - "Step 2: Configure Fine-Tuning Run Configuration" text is visible.
+  - "Step 2: Configure Fine-Tuning Run Config" text is visible.
   - "Reset" button is visible.
   - "Docs & Guide" link is visible.
   - "Fine Tunes" breadcrumb link is visible.
@@ -156,7 +156,7 @@ test.describe("Fine-tuning", () => {
     ).toBeVisible()
 
     await expect(
-      page.getByText("Step 2: Configure Fine-Tuning Run Configuration"),
+      page.getByText("Step 2: Configure Fine-Tuning Run Config"),
     ).toBeVisible()
 
     await expect(page.getByRole("button", { name: "Reset" })).toBeVisible()

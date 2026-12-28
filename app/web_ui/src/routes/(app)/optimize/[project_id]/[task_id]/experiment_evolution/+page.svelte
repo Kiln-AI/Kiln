@@ -24,6 +24,7 @@
   import {
     create_run_config_link,
     experiment_lineage_link,
+    run_configs_link,
   } from "$lib/utils/link_builder"
   import type { DisplayContext } from "$lib/utils/lineage/lineage_display"
   import {
@@ -150,9 +151,10 @@
   $: empty_state =
     summary.run_config_count === 0
       ? {
-          title: "No Run Configurations Yet",
+          title: "No Run Configs Yet",
           paragraphs: [
-            "A run configuration is one way to run this task: a model, a prompt, tools and settings. Each one you clone or derive from another is linked to it, so this page can show how your agent evolved and what changed at each step.",
+            "A run config defines how your task runs: its model, prompt, tools, skills, and settings.",
+            "Clone one to try a change, and see here what changed at every step.",
           ],
           action_buttons: [
             {
@@ -164,12 +166,17 @@
         }
       : graph.edges.length === 0
         ? {
-            title: "No Experiment Evolution Yet",
+            title: "See How Your Agent Evolves",
             paragraphs: [
-              "It's recorded when you clone a run config, or when an agent derives one from another.",
-              "No run config in this task has a parent.",
+              "Clone a run config to try a change, and see here what changed at every step.",
             ],
-            action_buttons: [],
+            action_buttons: [
+              {
+                label: "Open Run Configs",
+                href: run_configs_link(project_id, task_id),
+                is_primary: true,
+              },
+            ],
           }
         : null
   // A new selection shows its panel from the top, not at the previous one's
@@ -234,7 +241,7 @@
 
 <AppPage
   title="Experiment Evolution"
-  subtitle="Every run configuration for this task, and how they evolved."
+  subtitle="See how your run configs evolved."
   breadcrumbs={[
     { label: "Optimize", href: `/optimize/${project_id}/${task_id}` },
   ]}
@@ -247,7 +254,7 @@
     <div
       class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-2"
     >
-      <div class="font-medium">Error Loading Run Configurations</div>
+      <div class="font-medium">Error Loading Run Configs</div>
       <div class="text-error text-sm">
         {error.getMessage() || "An unknown error occurred"}
       </div>

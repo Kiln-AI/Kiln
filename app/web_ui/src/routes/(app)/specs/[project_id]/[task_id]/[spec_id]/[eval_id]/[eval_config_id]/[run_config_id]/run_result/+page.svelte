@@ -297,7 +297,7 @@
       return {}
     }
     const base: Record<string, string> = {
-      "Run Configuration Name": run_config.name,
+      "Run Config Name": run_config.name,
     }
     const test_filter_id = eval_split_filter_id(evaluator, "test")
     if (test_filter_id) {
@@ -388,7 +388,7 @@
 
 <AppPage
   title="Eval Results"
-  subtitle="Evaluating a task run configuration with a judge."
+  subtitle="Evaluating a task run config with a judge."
 >
   {#if results_loading}
     <div class="w-full min-h-[50vh] flex justify-center items-center">

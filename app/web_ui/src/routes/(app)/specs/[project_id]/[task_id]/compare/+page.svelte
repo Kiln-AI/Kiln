@@ -54,6 +54,7 @@
   import { rows_from_eval_scores } from "$lib/utils/compare/eval_scores"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
   import type { EvalSplitName } from "$lib/utils/eval_splits"
+  import { has_experiment_evolution } from "$lib/utils/lineage/lineage_graph"
   import {
     experiment_lineage_link,
     run_configs_breadcrumb,
@@ -316,21 +317,23 @@
 </script>
 
 <AppPage
-  title="Compare Run Configurations"
-  subtitle="Find the optimal run configuration for your task using evals"
+  title="Compare Run Configs"
+  subtitle="Find the best run config for your task."
   {breadcrumbs}
-  action_buttons={[
-    {
-      label: "Experiment Evolution",
-      href: experiment_lineage_link(project_id, task_id),
-    },
-  ]}
+  action_buttons={has_experiment_evolution(run_configs)
+    ? [
+        {
+          label: "Experiment Evolution",
+          href: experiment_lineage_link(project_id, task_id),
+        },
+      ]
+    : []}
 >
   {#if error}
     <div
       class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-2"
     >
-      <div class="font-medium">Error Loading Run Configurations</div>
+      <div class="font-medium">Error Loading Run Configs</div>
       <div class="text-error text-sm">
         {error.getMessage() || "An unknown error occurred"}
       </div>

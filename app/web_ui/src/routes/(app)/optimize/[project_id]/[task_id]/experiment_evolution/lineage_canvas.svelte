@@ -427,9 +427,7 @@
 
 <div class="h-full rounded-lg border flex flex-col overflow-hidden">
   <div class="flex items-center justify-between gap-3 px-3 py-2 border-b">
-    <div class="text-xs text-gray-500">
-      Click a run config for details. Hover for a summary.
-    </div>
+    <div class="text-xs text-gray-500">Select a run config for details.</div>
     <div class="join shrink-0">
       <button
         type="button"
@@ -467,7 +465,7 @@
       : 'cursor-grab'}"
     tabindex="0"
     role="application"
-    aria-label="Run config lineage graph"
+    aria-label="Experiment evolution graph"
     on:pointerdown={on_pointerdown}
     on:pointermove={on_pointermove}
     on:pointerup={on_pointerup}

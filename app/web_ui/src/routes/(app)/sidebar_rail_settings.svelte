@@ -17,7 +17,7 @@
   <a
     href="/settings"
     class="flex items-center justify-center w-10 h-8 xl:h-9 rounded-md relative {active
-      ? 'bg-base-300'
+      ? 'bg-neutral'
       : 'hover:bg-base-300/50'}"
     aria-label={ariaLabel}
     aria-current={active ? "page" : undefined}

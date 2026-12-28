@@ -182,7 +182,7 @@
     {/if}
 
     {#if config}
-      <LineagePanelSection title="Run Configuration">
+      <LineagePanelSection title="Run Config">
         <a
           slot="subtitle"
           href={compare_run_configs_link(ctx.project_id, ctx.task_id, [
@@ -205,7 +205,7 @@
 
 <Dialog
   bind:this={lineage_dialog}
-  title="Lineage"
+  title="Parents and Children"
   subtitle={title}
   on:close={() => lineage_opener?.focus()}
 >
@@ -247,7 +247,7 @@
 <Dialog
   bind:this={list_dialog}
   title={list_row ? `${CHANGE_KIND_LABELS[list_row.kind]} Changed` : ""}
-  subtitle="Compared with the first parent run configuration."
+  subtitle="Compared with the first parent run config."
   action_buttons={[{ label: "Close", isCancel: true }]}
   on:close={() => list_opener?.focus()}
 >

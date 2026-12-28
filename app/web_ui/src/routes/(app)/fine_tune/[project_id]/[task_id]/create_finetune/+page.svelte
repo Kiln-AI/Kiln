@@ -829,7 +829,7 @@
           </button>
         </div>
         <div class="text-xl font-bold">
-          Step 2: Configure Fine-Tuning Run Configuration
+          Step 2: Configure Fine-Tuning Run Config
         </div>
         <div>
           <PromptTypeSelector

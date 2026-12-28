@@ -87,8 +87,8 @@
 
 <div class="max-w-[900px]">
   <AppPage
-    title="Create Run Configuration"
-    subtitle="Create a configuration to run your task."
+    title="Create Run Config"
+    subtitle="Choose the model, prompt, tools, and settings for your task."
     breadcrumbs={model
       ? [
           {

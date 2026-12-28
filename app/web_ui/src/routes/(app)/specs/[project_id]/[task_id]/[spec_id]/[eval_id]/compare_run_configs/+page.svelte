@@ -440,8 +440,8 @@
 
 <div class="max-w-[1400px]">
   <AppPage
-    title="Compare Run Configurations"
-    subtitle="Find the best configuration for running your task."
+    title="Compare Run Configs"
+    subtitle="Find the best run config for your task."
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/evaluations#finding-the-ideal-run-method"
     breadcrumbs={spec_id === "legacy"
@@ -490,7 +490,7 @@
           <Intro
             title="Create a Judge to Get Started"
             description_paragraphs={[
-              "Create a judge to use when comparing run configurations.",
+              "Create a judge to use when comparing run configs.",
               "A judge specifies how an eval is run (algorithm, model, instructions, etc).",
             ]}
             action_buttons={[
@@ -508,7 +508,7 @@
             <div>
               <div class="text-xl font-bold">Judge</div>
               <div class="text-sm text-gray-500 mb-2">
-                Select the judge to use when comparing run configurations.
+                Select the judge to use when comparing run configs.
               </div>
               <FormElement
                 id="eval_config_select"
@@ -600,7 +600,7 @@
 
 <CreateNewRunConfigDialog
   bind:this={create_new_run_config_dialog}
-  subtitle="Your evaluator can compare multiple run configurations to find which one produces
+  subtitle="Your evaluator can compare multiple run configs to find which one produces
     the highest scores on your eval's test dataset."
   {project_id}
   {task}

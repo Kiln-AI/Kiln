@@ -867,7 +867,7 @@
                       </div>
                     {:else if step_id == "compare_run_configs"}
                       <div class="mb-1">
-                        Compare models, prompts, tools and fine-tunes to find
+                        Compare models, prompts, tools, and fine-tunes to find
                         the most effective.
                       </div>
                       <div>
@@ -878,7 +878,7 @@
                             : ''}"
                           on:click={compare_run_configs}
                         >
-                          Compare Run Configurations
+                          Compare Run Configs
                         </button>
                       </div>
                     {/if}

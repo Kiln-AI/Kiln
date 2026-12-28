@@ -20,7 +20,7 @@ export function get_optimizers(
   const optimizers: Optimizer[] = [
     {
       title: "Refine Prompt",
-      description: "Improve your prompt, manually or with prompt generators.",
+      description: "Rewrite it yourself, or generate a new one.",
       metrics: {
         [METRIC_IMPACT]: 5,
         [METRIC_COST_EFFICIENCY]: 4,
@@ -34,8 +34,7 @@ export function get_optimizers(
     },
     {
       title: "Try Other Models",
-      description:
-        "Compare models to find the best quality/cost tradeoff for your task.",
+      description: "Find the best mix of quality, cost, and speed.",
       metrics: {
         [METRIC_IMPACT]: 3,
         [METRIC_COST_EFFICIENCY]: 4,
@@ -47,7 +46,7 @@ export function get_optimizers(
     },
     {
       title: "Add Tools (MCP)",
-      description: "Add tools like web-search, code sandboxes, and more.",
+      description: "Web search, code sandboxes, and more.",
       metrics: {
         [METRIC_IMPACT]: 3,
         [METRIC_COST_EFFICIENCY]: 3,
@@ -59,7 +58,7 @@ export function get_optimizers(
     },
     {
       title: "Add Sub-Agents",
-      description: "Allow your task to call other agents and perform work.",
+      description: "Hand off work to other tasks.",
       metrics: {
         [METRIC_IMPACT]: 4,
         [METRIC_COST_EFFICIENCY]: 4,
@@ -71,8 +70,7 @@ export function get_optimizers(
     },
     {
       title: "Add Skills",
-      description:
-        "Add reusable instructions for your agents, loaded into context only when needed.",
+      description: "Reusable instructions, loaded only when needed.",
       metrics: {
         [METRIC_IMPACT]: 3,
         [METRIC_COST_EFFICIENCY]: 4,
@@ -86,7 +84,7 @@ export function get_optimizers(
     },
     {
       title: "Add Docs & Search (RAG)",
-      description: "Let agents search for relevant knowledge.",
+      description: "Answer from your own documents.",
       metrics: {
         [METRIC_IMPACT]: 4,
         [METRIC_COST_EFFICIENCY]: 4,

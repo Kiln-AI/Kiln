@@ -65,15 +65,18 @@ This holds for every document and phase plan of this project.
 
 | Today | New |
 |---|---|
-| "Compare Metrics", the chart | "Compare Overview". Subtitle: "Use the detailed comparison view for analysis.", with a link to Compare |
-| "Experiment Lineage", "experiment history" (app), "experiment graph" (Harness Tuner) | "Experiment Evolution", everywhere, including the Kiln skill |
+| "Run Configuration", on screens | "Run Config", everywhere |
+| "Documents & Search" and "Model Library", the page titles | "Docs & Search" and "Models", as in the sidebar |
+| "Compare Metrics", the chart | "Compare Overview". Subtitle: "Weigh quality against cost and speed. Compare in Detail". The last three words are a link to Compare |
+| "Experiment Lineage", "experiment history" (app), "experiment graph" (Harness Tuner) | "Experiment Evolution", everywhere, including the Kiln skill. The dialog with a run config's relatives is "Parents and Children" |
 | "Manage Kiln Tasks as Tools", the list page | "Sub-Agents" |
 | "Create Tool from Kiln Task", the add page | "Add Sub-Agent". Subtitle: "Allow your tasks to call another task, as a sub-agent." |
-| "Kiln Task as Tool", on Add Tools and on the detail page | "Kiln Task as Sub-Agent" |
+| "Kiln Task as Tool", on Add Tools and on the detail page | "Kiln Task as Sub-Agent" on Add Tools, "Sub-Agent" on the detail page |
 | "Kiln Tasks as Tools", in the Tools list and the tool picker | "Kiln Tasks as Sub-Agents" |
-| "Tool Name" and "Tool Description", in the sub-agent list and form | "Name" and "When to Use It" |
+| "Tool Name" and "Tool Description", in the sub-agent list, form and detail page | "Name" and "When to Use It" |
 | "Optimization Strategies" | "Manual Tuning" |
 | "Compare Models", the card on Optimize | "Try Other Models" |
+| "Input Transformer" | "Input Transform" |
 | "Beta", on the Assistant | Removed |
 
 ## Approved designs
@@ -85,7 +88,7 @@ The owner has approved every design here. Each one names its comp in `comps/new/
 - The chart is at the top, and the list is below it. The chart is a bit shorter than today, so the list starts on the first screen.
 - The chart keeps its default Y axis, the `core` tag. That's a decision: it must be stable, and show what the user cares about, not what has the most results.
 - The list is today's list, with the same columns, sorting, stars, row menu and Compare button. Its title is "All Run Configs".
-- "Create Run Config" moves to the top right. There's no Experiment Evolution button. The small text link to it above the list stays.
+- "Create Run Config" moves to the top right. There's no Experiment Evolution button. The small text link to it above the list stays, when there's something to see there.
 
 ### Optimize: `optimize.webp`, `optimize_new_task.webp`
 
@@ -121,12 +124,15 @@ This is the full list. The owner has approved all of them.
 | 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/tree/main/app/harness-tuner#readme) in a new window for now, with a `TODO` in the code to change it once there's a docs page. "View Experiment Evolution" shows only when at least one run config has a parent |
 | 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section shows both as steps, with a button on each missing one, in place of the commands. Older versions of Harness Tuner send people here to create a run config |
 | 5 | Optimize | **"Add Tools" and "Add Sub-Agents" under Manual Tuning open the Tools and Sub-Agents pages in Kiln.** Today they open the docs site. The other five cards keep today's links |
-| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place, with the chart drawing that the banner on Evals uses. With one run config, that and the Compare button are hidden too. With none, the page only has an empty state that explains run configs and creates one |
+| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Compare Your Run Configs" shows in its place, with a button to the next step, with the chart drawing that the banner on Evals uses. With one run config, that and the Compare button are hidden too. With none, the page only has an empty state that explains run configs and creates one |
 | 7 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
 | 8 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
 | 9 | Sub-Agents | **The list gets a Task column.** The API already returns it |
 | 10 | Assistant | **A way to use Kiln from your own agent**, which opens Settings → Connect Your Agent. The login screen gives two equal choices: "Connect Your Agent" first, then "Kiln Assistant". The welcome screen has one line, "Also in Claude, Codex" |
-| 11 | Evals | **The Compare banner opens Run Configs**, not Compare. It draws the chart, and that's where the chart is now. Its look and text stay |
+| 11 | Evals | **The Compare banner opens Run Configs**, not Compare. It draws the chart, and that's where the chart is now. Its look stays |
+| 12 | Run Configs, Compare | **Links to Experiment Evolution only show when a run config has a parent.** Without one, that page is empty. Optimize does the same |
+| 13 | Run Configs | **Compare shows from two selected run configs**, not from one. One alone opens a page with nothing to compare |
+| 14 | Sub-Agents | **"Add Sub-Agent" shows at the end of the form once a task is picked.** Before that, it can't work |
 
 ## How people reach Compare
 

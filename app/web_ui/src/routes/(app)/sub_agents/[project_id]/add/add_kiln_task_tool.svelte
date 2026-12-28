@@ -175,7 +175,7 @@
 
       if (!selected_run_config_id) {
         error = createKilnError({
-          message: "Please select a run configuration.",
+          message: "Please select a run config.",
           status: 400,
         })
         return
@@ -191,7 +191,7 @@
 
       if (!description) {
         error = createKilnError({
-          message: "Please say when to use it.",
+          message: "Please describe when to use it.",
           status: 400,
         })
         return
@@ -236,7 +236,7 @@
       return "Must be a string."
     }
     if (value.trim() === "") {
-      return "Please say when to use it."
+      return "Please describe when to use it."
     }
     return null
   }
@@ -247,6 +247,7 @@
     {#if !tasks_loading_error}
       <FormContainer
         submit_label="Add Sub-Agent"
+        submit_visible={!!selected_task}
         on:submit={add_kiln_task_tool}
         bind:error
         bind:submitting
@@ -261,7 +262,8 @@
           inputType="fancy_select"
           fancy_select_options={task_options}
           disabled={!data_loaded}
-          description="The task that does the work."
+          description="The task your other tasks will call."
+          empty_label="Select a task"
           empty_state_message="Loading tasks..."
           empty_state_subtitle="Please wait."
         />
@@ -272,7 +274,7 @@
             current_task={selected_task}
             bind:selected_run_config_id
             run_page={false}
-            description="The prompt, model and tools it runs with."
+            description="The model, prompt, and tools it runs with."
             filter_run_configs={(config) =>
               isKilnAgentRunConfig(config.run_config_properties)}
           />
@@ -280,7 +282,7 @@
             label="Name"
             id="task_name"
             description="What other agents see, such as 'web_researcher'."
-            info_description="Must be in snake_case format. It should be descriptive of what the sub-agent does as the model will see it. When adding multiple tools to a task each tool needs a unique name, so being unique and descriptive is important."
+            info_description="Must be in snake_case format. Keep it unique and descriptive: the model sees it."
             bind:value={name}
             max_length={128}
             validator={tool_name_validator}
@@ -292,7 +294,7 @@
             inputType="textarea"
             id="task_description"
             description="Tells other agents what it does, and when to call it."
-            info_description="It should be descriptive of what the task does as the model will see it. Example of a high quality description: 'Performs research on a topic using reasoning and access to the web to provide expert insights.'"
+            info_description="The model reads this to decide when to call it. For example: 'Researches a topic on the web and returns expert insights.'"
             bind:value={description}
             validator={validate_description}
             on:change={clear_error_if_present}

@@ -170,11 +170,11 @@ describe("LineagePanel", () => {
     expect(container.querySelector(".badge")).toBeNull()
   })
 
-  it("puts the sections in order: changes, run configuration, notes", () => {
+  it("puts the sections in order: changes, run config, notes", () => {
     const { container } = render_panel("child")
     expect(headers(container)).toEqual([
       "Changed from Parent",
-      "Run Configuration",
+      "Run Config",
       "Notes",
     ])
     expect(container.textContent).toContain("Tried a kinder prompt.")
@@ -204,7 +204,7 @@ describe("LineagePanel", () => {
     const dialog = dialog_titled(container, "Tools Changed")
     expect(dialog.open).toBe(true)
     expect(dialog.textContent).toContain(
-      "Compared with the first parent run configuration.",
+      "Compared with the first parent run config.",
     )
     expect(table_texts(dialog, "Added")).toEqual([
       "1 kiln_tool::web_search",
@@ -242,7 +242,7 @@ describe("LineagePanel", () => {
 
   it("hides the changes and notes sections for a starting point", () => {
     const { container } = render_panel("root")
-    expect(headers(container)).toEqual(["Run Configuration"])
+    expect(headers(container)).toEqual(["Run Config"])
     expect(lineage_line(container).textContent?.trim()).toBe(
       "Starting point · 2 children",
     )
@@ -264,7 +264,7 @@ describe("LineagePanel", () => {
       "Derived from 3 parents",
     )
     await fireEvent.click(lineage_line(container))
-    const dialog = dialog_titled(container, "Lineage")
+    const dialog = dialog_titled(container, "Parents and Children")
     expect(dialog.open).toBe(true)
     expect(list_texts(dialog, "Parents")).toEqual([
       "Gusty Forest",
@@ -279,7 +279,7 @@ describe("LineagePanel", () => {
   it("selects a relative from the dialog and closes it", async () => {
     const { container, select } = render_panel("merge")
     await fireEvent.click(lineage_line(container))
-    const dialog = dialog_titled(container, "Lineage")
+    const dialog = dialog_titled(container, "Parents and Children")
     await fireEvent.click(button_named(dialog, "Name copy") as HTMLElement)
     expect(select).toHaveBeenCalledWith("copy")
     expect(dialog.open).toBe(false)

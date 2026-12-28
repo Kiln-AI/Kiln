@@ -82,7 +82,7 @@ test("Run Configs asks for an eval until two run configs have scores, then shows
   const chart = page.getByRole("img", {
     name: "Scatter chart of Avg Score, Evals Tagged core by Avg Cost.",
   })
-  const createAnEval = page.getByRole("link", { name: "Create an Eval" })
+  const createEval = page.getByRole("link", { name: "Create Eval" })
   for (const name of ["First", "Second"]) {
     const response = await apiRequest.post(
       `/api/projects/${project.id}/tasks/${task.id}/run_configs`,
@@ -103,10 +103,10 @@ test("Run Configs asks for an eval until two run configs have scores, then shows
   }
 
   await page.goto(`/run_configs/${project.id}/${task.id}`)
-  await expect(createAnEval).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT })
+  await expect(createEval).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT })
   await expect(chart).toHaveCount(0)
 
-  await createAnEval.click()
+  await createEval.click()
   await expect(page.getByRole("heading", { name: "Create Eval" })).toBeVisible({
     timeout: FIRST_LOAD_TIMEOUT,
   })
@@ -115,5 +115,5 @@ test("Run Configs asks for an eval until two run configs have scores, then shows
   await page.getByRole("link", { name: "Run Configs", exact: true }).click()
 
   await expect(chart).toBeVisible()
-  await expect(createAnEval).toHaveCount(0)
+  await expect(createEval).toHaveCount(0)
 })
