@@ -170,11 +170,28 @@ R FAIL OUTLINE_STYLE '\bcard-bordered\b|class="([^"]* )?border ([^"]* )?shadow(-
 # 9. Ghost and outline buttons (house: standard grey btn; outline for special cases;
 #    btn-outline btn-primary for pick-one-of-many).
 R WARN GHOST_OR_OUTLINE_BUTTON '\bbtn-ghost\b|\bbtn-outline\b' 'btn-outline btn-primary|btn-primary btn-outline|btn-circle|btn-square'
-# 10. Font weight outside the guide (bold only on page/section headings; semibold never).
+# 10. Font weight outside the guide (bold only on page and part titles; semibold never).
 R WARN FONT_WEIGHT '\bfont-(semibold|extrabold|black)\b|\bfont-bold\b' 'text-(xl|2xl|3xl) font-bold|font-bold text-(xl|2xl|3xl)'
 # 10b. A heading built from classes instead of SettingsHeader, Intro, or AppPage. The controls in lib/ui
-#      own their headings, and the setup flow (fullscreen) has its own.
-R FAIL HAND_BUILT_HEADING 'class="[^"]*\btext-(lg|xl|2xl|3xl)\b[^"]*\bfont-(medium|semibold|bold)\b|class="[^"]*\bfont-(medium|semibold|bold)\b[^"]*\btext-(lg|xl|2xl|3xl)\b' '/lib/ui/|/app_page\.svelte|/\(fullscreen\)/|\binput\b|\bbtn\b'
+#      own their headings, and the setup flow (fullscreen) has its own. The part title of the design guide
+#      (text-xl font-bold) is built by hand, so it's a hit only with another class for its text.
+OWN_HEADINGS='/lib/ui/|/app_page\.svelte|/\(fullscreen\)/|\binput\b|\bbtn\b'
+PART_TITLE='class="([^" ]+ )*(text-xl ([^" ]+ )*font-bold|font-bold ([^" ]+ )*text-xl)[ "]'
+TEXT_CLASS='([a-z0-9]+:)?(text-(\[|xs|sm|base|lg|[2-9]xl|[a-z]+-[0-9]|primary|secondary|success|error|warning)|font-(light|normal|medium|semibold)|tracking-|leading-|uppercase|italic)|[a-z0-9]+:(text-xl|font-bold)'
+R FAIL HAND_BUILT_HEADING 'class="[^"]*\btext-(lg|xl|2xl|3xl)\b[^"]*\bfont-(medium|semibold|bold)\b|class="[^"]*\bfont-(medium|semibold|bold)\b[^"]*\btext-(lg|xl|2xl|3xl)\b' "$OWN_HEADINGS|$PART_TITLE"
+R FAIL HAND_BUILT_HEADING "$PART_TITLE" "$OWN_HEADINGS" "class=\"([^\" ]+ )*text-xl ([^\" ]+ )*($TEXT_CLASS)|class=\"([^\" ]+ )*($TEXT_CLASS)[^\" ]* ([^\" ]+ )*text-xl[ \"]"
+# 10c. Part titles and section titles in one file. One hit per file, on the first of these titles in the
+#      reviewed lines. A page that gets one of them from another component is for the review.
+awk -F'\t' -v part="$PART_TITLE" '
+     NR==FNR { f=$1; sub(/:[0-9]+$/,"",f); c=$0; sub(/^[^\t]*\t[^\t]*\t/,"",c)
+               if (f != last) { list=0; last=f }
+               if (c ~ /<PropertyList/) list=1
+               if (c ~ part || (list && c ~ /[[:space:]]title=/)) { parts[f]=1; title[$1]=1 }
+               if (list && c ~ /(^|[^=])>/) list=0
+               if (c ~ /<(SettingsHeader|KilnSection|CarouselSection)([^A-Za-z]|$)/) { sections[f]=1; title[$1]=1 }
+               next }
+     { f=$1; sub(/:[0-9]+$/,"",f)
+       if (parts[f] && sections[f] && ($1 in title) && !done[f]++) print "WARN\tMIXED_TITLES\t" $0 "   (part titles and section titles in one file)" }' "$TMP/spans.tsv" "$CODE"
 # 11. Text colour outside the guide (text-gray-500 is the secondary colour).
 R WARN NON_GUIDE_TEXT_COLOR '\btext-(gray|slate|zinc|neutral)-(300|400|600|700|800|900)\b' 'text-gray-400.*icon|<svg|placeholder'
 # 12. Tinted backgrounds outside the palette section.

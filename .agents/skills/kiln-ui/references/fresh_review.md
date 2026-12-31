@@ -42,12 +42,12 @@ For each thing on the screen, write down every name it has: in the sidebar, the 
 
 ## 6. Try every action
 
-- In each state, count the blue buttons, then follow each button, link, and menu item. Findings: nothing to act on yet, an empty page or a page with nothing to compare at the other end, the same action twice, a page where you have to find the action again, a docs link to a page about something else.
+- In each state, count the blue buttons, then follow each button, link, and menu item. Findings: nothing to act on yet, an empty page or a page with nothing to compare at the other end (unless this page would need a new request to know that), the same action twice, a page where you have to find the action again, a docs link to a page about something else.
 - Make each save, archive, and delete fail once with a faked error. The page has to say so, and keep what the user typed. Fake only addresses with `/api/` in them: a wider pattern also blocks the app's own source files.
 
 ## 7. Compare the looks
 
-- Per page, list each section title, card title, card text, outline, group of buttons, and gap between sections with its classes or its measured size. Two styles for the same kind of thing is a finding.
+- Per page, list each part title, section title, card title, card text, outline, group of buttons, and gap between sections with its classes or its measured size. Two styles for the same kind of thing, or for titles of the same level, is a finding.
 - Do the same for a thing that also shows on another page or at another width, such as a card, or the highlight of the current page.
 - Look for cards or buttons of different sizes side by side.
 

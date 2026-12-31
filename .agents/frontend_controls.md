@@ -11,12 +11,12 @@ Paths are under `app/web_ui/src/`. A name without a folder is in `lib/ui/`.
 | Control | It is the answer when |
 |---|---|
 | `routes/(app)/app_page.svelte` | Every page: title, subtitle, breadcrumbs, and action buttons at the top right. |
-| `settings_header.svelte` | A section title inside a page, a card, or a form, with an optional subtitle and actions. Also "Case 3 of 10". `show_divider={false}` when a card or a grid follows it. |
+| `settings_header.svelte` | A section title (see Fonts in `frontend_design_guide.md`), with an optional subtitle and actions. Also "Case 3 of 10". `show_divider={false}` when a card or a grid follows it. |
 | `kiln_section.svelte` | A `settings_header.svelte` over a list of `settings_item.svelte` rows, for settings-style pages. |
 | `intro.svelte` | A screen or section without data yet: icon, title, short paragraphs, and buttons. Teaches the concept and leads to the first action. |
 | `output.svelte` | Any read-only text or JSON, with copy and pretty-printing: a plan, an overview, a trace, commands. |
 | `see_all_dialog.svelte` | `dialog.svelte` + `output.svelte`: read-only content behind a button. |
-| `property_list.svelte` | Name and value pairs in a grid, with optional tooltips and links. Its own title has an older heading style: leave `title` out, and put a `settings_header.svelte` above it. |
+| `property_list.svelte` | Name and value pairs in a grid, with optional tooltips and links. Its `title` is a part title. Where the page has section titles, leave it out and put a `settings_header.svelte` above. |
 | `form_container.svelte`, `form_element.svelte`, `form_list.svelte`, in `lib/utils/` | Anything the user types or picks: labels, help text, validation, errors, spinners, the submit row. When field descriptions come from a schema someone else wrote, set `on_see_all_description` (on `FormElement`, or on `run_input_form.svelte` for every field): descriptions are cut to three lines with a See all link, and the callback gets the label and full text to show in a `SeeAllDialog` placed outside the form. |
 | `dialog.svelte` | Any modal: title, content, close button, action buttons. |
 | `edit_dialog.svelte` | Editing properties like name and description, with Save and Cancel. |

@@ -31,7 +31,7 @@ Our colors are named, a Daisy UI convention. For example the color "primary" cou
 - We almost never draw a box. Content sits directly on the page, grouped by headers and spacing, the way the Edit Task form and the Run page do. Do not invent rounded, bordered, tinted, or shadowed containers to group content.
 - The only boxes are the outline of `card_style.md`, which says what may have it, a `Warning` for a message, and `collapse.svelte` for hidden content.
 - One container owns the gaps between the sections of a screen, with one or two values: 24px between the fields of a form, and one gap inside a block. The sections themselves carry no margins.
-- Read-only content (a plan, a summary, an overview, a trace, a description) renders with `settings_header.svelte` for its title and `output.svelte` for its body. Not a tinted div.
+- Read-only content (a plan, a summary, an overview, a trace, a description) renders with `output.svelte`, under a title from the Fonts table. Not a tinted div.
 - Every screen that asks the user for input is a form. Use `form_container.svelte` and `form_element.svelte` for the whole thing: section headers, labels, fields, help text, the submit row. Do not write `<label>`, `<textarea>`, `<input>`, or `<select>` by hand, and do not restate FormElement's label classes on a hand-written label.
 - Optional settings that might confuse or intimidate inexperienced users go in an "Advanced" section, with `collapse.svelte`.
 - A screen without data yet shows `intro.svelte`, in the middle of the page, with the icon that the sidebar has for it. Not a sentence in a table's place.
@@ -46,7 +46,7 @@ Our colors are named, a Daisy UI convention. For example the color "primary" cou
 - **Equal choices look equal.** When the user picks one of several equal options, each one is `btn-outline btn-primary`, and none is filled.
 - `btn-outline` has one other use, a selection (agree/disagree, pass/fail, yes/no), as in Rating and Feedback (`run/rating.svelte`). Unchosen is `btn btn-sm btn-outline` at full contrast, chosen is filled `btn btn-sm btn-secondary` (drop `btn-outline`: with both, it renders transparent and looks unchosen). Never `btn-success` or `btn-error` for a choice. Red and green are for errors and status, not for disagreement.
 - **Buttons that belong together have the same size,** height and width, side by side or in a column. Labels of different lengths need a `min-w-*`. Buttons in a page's header and in a dialog keep the size that the control gives them.
-- **Don't offer what can't work yet.** Hide an action, a link, or a whole section until it has something to act on or to show: no "Compare" with a single item. A disabled button is for something that the user can fix right there. A disabled Previous is hidden.
+- **Don't offer what can't work yet.** Hide an action, a link, or a whole section until it has something to act on or to show: no "Compare" with a single item. This holds for what the page already knows: don't add a request to the server only to find out whether to show something. A disabled button is for something that the user can fix right there. A disabled Previous is hidden.
 - **Offer an action once per screen.** While an empty screen shows the button, the header doesn't.
 - **A button goes straight to its action.** "Create" opens the form or the dialog, not a page where you have to find the button again.
 - Pairs are named as pairs: "Previous" and "Next", never "Previous" and "Continue".
@@ -58,12 +58,13 @@ The controls own their type, so a new screen rarely sets any. A page has one sty
 | Text | Style | Comes from |
 |---|---|---|
 | Page title | `text-2xl font-bold` | `app_page.svelte`. Only once per screen |
-| Section title, also of a chart or a panel | `text-lg font-medium text-gray-900` | `settings_header.svelte`, never by hand |
-| Title of a card that you can click, or of a part inside a card or panel | `text-base font-medium` | |
+| Part title: a main part of a form, or of a page about one thing, such as a run, a tool, or an eval. "Input" and "Output" of a run, "Properties" of a tool, "Part 2" or "Step 2" of a long form | `text-xl font-bold` | `property_list.svelte` for its own title. Otherwise an `<h2>` with these two classes, and no others that change its text |
+| Section title: everywhere else. A group on an overview or on a page of choices, a chart, a heading inside a dialog, a side panel that opens, a flow that shows one step at a time | `text-lg font-medium text-gray-900` | `settings_header.svelte`, never by hand |
+| Title of a card that you can click, or of a block inside a card or panel | `text-base font-medium` | |
 | Body | `text-sm` or `text-base`, `font-normal` | |
 | Secondary text, such as a card's description | `text-sm text-gray-500` | |
 | Label of a chart, a badge, or an ID | `text-xs` | Not for sentences |
 
-- Older screens have section titles in `text-xl font-bold`. Don't copy them.
-- Never set a font-face, or a weight other than `font-medium` and `font-normal`. `font-bold` and `font-light` come with the controls that have them, such as `intro.svelte`.
+- **Titles of the same level on one page have one style.** A title that you add gets the style of those that are there, also where the table says otherwise. The table decides on a new page, and on a page that mixes both.
+- Never set a font-face, or a weight other than `font-medium` and `font-normal`. `font-bold` is only for a part title, and `font-light` comes with the controls that have it, such as `intro.svelte`.
 - Never set a font size or weight on a shared control from the call site. If a control's default looks wrong on your screen, the screen is wrong, not the control.

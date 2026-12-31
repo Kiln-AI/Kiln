@@ -20,7 +20,7 @@ The rules are only there. This skill is how you work with them.
 
 ## 1. Reference screens
 
-What "looks like Kiln" means: the Edit Task form (`routes/(app)/settings/edit_task/[project_id]/[task_id]/`), the Run page (`routes/(app)/run/+page.svelte`, including Rating and Feedback in `lib/ui/run_sidebar.svelte`), and the synthetic data flow (`routes/(app)/generate/[project_id]/[task_id]/synth_kiln_pro.svelte`). Do not take "house" from the nearest screen on your branch; take it from these. They are older than some controls and rules. Where a reference screen and a guide differ, such as on section titles, the guide wins.
+What "looks like Kiln" means: the Edit Task form (`routes/(app)/settings/edit_task/[project_id]/[task_id]/`), the Run page (`routes/(app)/run/+page.svelte`, including Rating and Feedback in `lib/ui/run_sidebar.svelte`), and the synthetic data flow (`routes/(app)/generate/[project_id]/[task_id]/synth_kiln_pro.svelte`). Do not take "house" from the nearest screen on your branch; take it from these. They are older than some controls and rules. Where a reference screen and a guide differ, the guide wins.
 
 ## 2. Component plan, before code (required)
 
@@ -29,7 +29,7 @@ Write a component plan before the first edit (in the PR's Agentic PR Summary, or
 ```
 | Element | House control used | Sibling screen it matches | Justification if custom |
 |---|---|---|---|
-| Step title "Case 3 of 10" | SettingsHeader | edit_task form section header | |
+| Step title "Case 3 of 10" | SettingsHeader | batch plan in synthetic data | |
 | Overview body | Output | run page Output block | |
 | Agree / Disagree | rating.svelte classes | Rating and Feedback | |
 | Hint under the reason box | Warning (default text_size) | eval_configs page advisory | |

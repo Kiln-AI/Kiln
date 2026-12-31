@@ -10,6 +10,5 @@ TINTED_BOX:slot="icon"
 # The drawer and sidebar chrome in +layout.svelte and chat_bar.svelte are app shell, not screens.
 routes/\(app\)/\+layout\.svelte:
 routes/\(app\)/chat_bar\.svelte:
-# Two reference screens (run page, synthetic data) are older than SettingsHeader, and build their section headings by hand.
-HAND_BUILT_HEADING:routes/\(app\)/run/(\+page|run)\.svelte:
+# A reference screen (synthetic data) is older than SettingsHeader, and builds the title of its form by hand.
 HAND_BUILT_HEADING:generate/\[project_id\]/\[task_id\]/synth_kiln_pro\.svelte:

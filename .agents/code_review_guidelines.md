@@ -38,6 +38,7 @@ If the change contains UI changes read:
  - `./frontend_design_guide.md`
  - `./frontend_controls.md`
  - `./card_style.md`
+ - `./tables_style.md`
 
 Then read `./skills/kiln-ui/SKILL.md` (sections 3 to 7), and check:
 
