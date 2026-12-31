@@ -575,6 +575,7 @@
                       <input
                         type="checkbox"
                         class="checkbox checkbox-sm"
+                        aria-label="Select {config.name || 'Unnamed'}"
                         checked={is_selected || false}
                         disabled={!is_selected &&
                           selected_run_configs.size >= MAX_COLUMNS}

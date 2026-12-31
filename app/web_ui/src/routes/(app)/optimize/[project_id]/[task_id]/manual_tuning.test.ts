@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/svelte"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 const { mock_goto } = vi.hoisted(() => ({ mock_goto: vi.fn() }))
@@ -32,23 +38,23 @@ describe("ManualTuning", () => {
     expect(
       screen
         .getAllByRole("button")
-        .map((card) => card.getAttribute("aria-label")),
-    ).toEqual(CARDS.map(([name]) => name))
+        .map((card) => card.firstElementChild?.textContent),
+    ).toEqual(CARDS.map(([title]) => title))
   })
 
-  it.each(CARDS)("opens the page of %s", async (name, href) => {
+  it.each(CARDS)("opens the page of %s", async (title, href) => {
     render_cards()
-    await fireEvent.click(screen.getByRole("button", { name }))
+    await fireEvent.click(screen.getByText(title))
     expect(mock_goto.mock.calls).toEqual([[href]])
   })
 
-  it("draws each score out of five", () => {
+  it("draws each score out of five, and says it in words", () => {
     render_cards()
-    const card = screen.getByRole("button", { name: "Fine-Tune" })
+    const card = screen.getByRole("button", {
+      name: /^Fine-Tune Train a custom model for your task\. Impact: 3 of 5\.\s*Cost Efficiency: 4 of 5\.\s*Ease: 1 of 5\.$/,
+    })
     const scores = ["Impact", "Cost Efficiency", "Ease"].map((label) => {
-      const row = [...card.querySelectorAll("span")].find(
-        (span) => span.textContent === label,
-      )?.parentElement
+      const row = within(card).getByText(label).parentElement
       return [
         row?.querySelectorAll(".bg-secondary").length,
         row?.querySelectorAll(".bg-gray-200").length,

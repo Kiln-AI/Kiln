@@ -326,17 +326,19 @@
       run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       { label: "Sub-Agents", href: sub_agents_link(project_id) },
     ]}
-    action_buttons={[
-      {
-        label: "Clone",
-        handler: clone_tool,
-      },
-      {
-        label: is_archived ? "Unarchive" : "Archive",
-        handler: is_archived ? unarchive : archive,
-        loading: archive_loading,
-      },
-    ]}
+    action_buttons={tool_server
+      ? [
+          {
+            label: "Clone",
+            handler: clone_tool,
+          },
+          {
+            label: is_archived ? "Unarchive" : "Archive",
+            handler: is_archived ? unarchive : archive,
+            loading: archive_loading,
+          },
+        ]
+      : []}
   >
     {#if archive_error}
       <Warning

@@ -12,6 +12,7 @@
   import TagPicker from "$lib/ui/tag_picker.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
   import FilterTagsDialog from "$lib/ui/filter_tags_dialog.svelte"
+  import NoFilterMatches from "$lib/ui/no_filter_matches.svelte"
   import { agentInfo } from "$lib/agent"
 
   let runs: RunSummary[] | null = null
@@ -203,6 +204,8 @@
     // Clear the last selected id, as it's moved
     last_selected_id = null
   }
+
+  $: nothing_matches = filter_tags.length > 0 && filtered_runs?.length === 0
 
   let filter_tags_dialog: FilterTagsDialog | null = null
   let tags_dialog: Dialog | null = null
@@ -595,9 +598,11 @@
             Cancel Selection
           </button>
         {:else}
-          <button class="btn btn-mid" on:click={() => (select_mode = true)}>
-            Select
-          </button>
+          {#if !nothing_matches}
+            <button class="btn btn-mid" on:click={() => (select_mode = true)}>
+              Select
+            </button>
+          {/if}
           <button
             class="btn btn-mid !px-3"
             on:click={() => filter_tags_dialog?.show()}
@@ -611,120 +616,124 @@
           </button>
         {/if}
       </div>
-      <div class="overflow-x-auto rounded-lg border">
-        <table class="table">
-          <thead>
-            <tr>
-              {#if select_mode}
-                <th>
-                  {#key select_summary}
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm mt-1"
-                      checked={select_summary === "all"}
-                      indeterminate={select_summary === "some"}
-                      on:change={(e) => select_all_clicked(e)}
-                    />
-                  {/key}
-                </th>
-              {/if}
-              {#each columns as { key, label }}
-                <th
-                  on:click={() => key !== "tags" && handleSort(key)}
-                  class="hover:bg-base-200 {key === 'tags'
-                    ? ''
-                    : 'cursor-pointer'}"
-                >
-                  {label}
-                  {key !== "tags" && sortColumn === key
-                    ? sortDirection === "asc"
-                      ? "▲"
-                      : "▼"
-                    : ""}
-                </th>
-              {/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each (filtered_runs || []).slice((page_number - 1) * page_size, page_number * page_size) as run}
-              <tr
-                class="{select_mode
-                  ? ''
-                  : 'hover'} cursor-pointer {select_mode &&
-                run.id &&
-                selected_runs.has(run.id)
-                  ? 'bg-base-200'
-                  : ''}"
-                on:click={(event) => {
-                  row_clicked(run.id, event)
-                }}
-              >
+      {#if nothing_matches}
+        <NoFilterMatches on_clear={() => updateURL({ tags: [], page: 1 })} />
+      {:else}
+        <div class="overflow-x-auto rounded-lg border">
+          <table class="table">
+            <thead>
+              <tr>
                 {#if select_mode}
-                  <td>
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm"
-                      checked={(run.id && selected_runs.has(run.id)) || false}
-                    />
-                  </td>
+                  <th>
+                    {#key select_summary}
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm mt-1"
+                        checked={select_summary === "all"}
+                        indeterminate={select_summary === "some"}
+                        on:change={(e) => select_all_clicked(e)}
+                      />
+                    {/key}
+                  </th>
                 {/if}
-                <td>
-                  {run.rating && run.rating.value
-                    ? run.rating.type === "five_star"
-                      ? "★".repeat(run.rating.value)
-                      : run.rating.value + " (custom score)"
-                    : "Unrated"}
-                </td>
-                <td>{run.repair_state}</td>
-                <td>{run.input_source}</td>
-                <td class="break-words max-w-36">
-                  {model_name(run.model_name || undefined, $model_info)}
-                </td>
-                <td>{formatDate(run.created_at)}</td>
-                <td class="break-words max-w-48">
-                  {run.input_preview || "No input"}
-                </td>
-                <td class="break-words max-w-48">
-                  {run.output_preview || "No output"}
-                </td>
-                <td>
-                  {#if run.tags && run.tags.length > 0}
-                    {@const runTags = run.tags}
-                    {@const tagDisplay = formatTagsDisplay(runTags)}
-                    <div
-                      class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full cursor-pointer hover:bg-gray-300"
-                      on:click={(e) => showTagsDialog(runTags, e)}
-                      role="button"
-                      tabindex="0"
-                      on:keydown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          showTagsDialog(runTags, e)
-                        }
-                      }}
-                    >
-                      <span class="truncate">{tagDisplay.firstTag}</span>
-                      {#if tagDisplay.othersCount > 0}
-                        <span class="ml-1 font-medium text-nowrap">
-                          +{tagDisplay.othersCount} more
-                        </span>
-                      {/if}
-                    </div>
-                  {:else}
-                    <span class="text-gray-500">None</span>
-                  {/if}
-                </td>
+                {#each columns as { key, label }}
+                  <th
+                    on:click={() => key !== "tags" && handleSort(key)}
+                    class="hover:bg-base-200 {key === 'tags'
+                      ? ''
+                      : 'cursor-pointer'}"
+                  >
+                    {label}
+                    {key !== "tags" && sortColumn === key
+                      ? sortDirection === "asc"
+                        ? "▲"
+                        : "▼"
+                      : ""}
+                  </th>
+                {/each}
               </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {#each (filtered_runs || []).slice((page_number - 1) * page_size, page_number * page_size) as run}
+                <tr
+                  class="{select_mode
+                    ? ''
+                    : 'hover'} cursor-pointer {select_mode &&
+                  run.id &&
+                  selected_runs.has(run.id)
+                    ? 'bg-base-200'
+                    : ''}"
+                  on:click={(event) => {
+                    row_clicked(run.id, event)
+                  }}
+                >
+                  {#if select_mode}
+                    <td>
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm"
+                        checked={(run.id && selected_runs.has(run.id)) || false}
+                      />
+                    </td>
+                  {/if}
+                  <td>
+                    {run.rating && run.rating.value
+                      ? run.rating.type === "five_star"
+                        ? "★".repeat(run.rating.value)
+                        : run.rating.value + " (custom score)"
+                      : "Unrated"}
+                  </td>
+                  <td>{run.repair_state}</td>
+                  <td>{run.input_source}</td>
+                  <td class="break-words max-w-36">
+                    {model_name(run.model_name || undefined, $model_info)}
+                  </td>
+                  <td>{formatDate(run.created_at)}</td>
+                  <td class="break-words max-w-48">
+                    {run.input_preview || "No input"}
+                  </td>
+                  <td class="break-words max-w-48">
+                    {run.output_preview || "No output"}
+                  </td>
+                  <td>
+                    {#if run.tags && run.tags.length > 0}
+                      {@const runTags = run.tags}
+                      {@const tagDisplay = formatTagsDisplay(runTags)}
+                      <div
+                        class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full cursor-pointer hover:bg-gray-300"
+                        on:click={(e) => showTagsDialog(runTags, e)}
+                        role="button"
+                        tabindex="0"
+                        on:keydown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault()
+                            showTagsDialog(runTags, e)
+                          }
+                        }}
+                      >
+                        <span class="truncate">{tagDisplay.firstTag}</span>
+                        {#if tagDisplay.othersCount > 0}
+                          <span class="ml-1 font-medium text-nowrap">
+                            +{tagDisplay.othersCount} more
+                          </span>
+                        {/if}
+                      </div>
+                    {:else}
+                      <span class="text-gray-500">None</span>
+                    {/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
     </div>
 
     {#if page_number > 1 || (filtered_runs && filtered_runs.length > page_size)}
       <div class="flex flex-row justify-center mt-10">
         <div class="join">
-          {#each Array.from({ length: Math.ceil(runs.length / page_size) }, (_, i) => i + 1) as page}
+          {#each Array.from({ length: Math.ceil((filtered_runs?.length ?? 0) / page_size) }, (_, i) => i + 1) as page}
             <button
               class="join-item btn {page_number == page ? 'btn-active' : ''}"
               on:click={() => updateURL({ page: page })}

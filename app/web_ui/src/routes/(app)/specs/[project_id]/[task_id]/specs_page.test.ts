@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, cleanup } from "@testing-library/svelte"
+import { render, cleanup, fireEvent } from "@testing-library/svelte"
 import { tick } from "svelte"
 
 // ---------------------------------------------------------------------------
@@ -11,6 +11,7 @@ const {
   mockPage,
   mockClientGET,
   setEvalsResponse,
+  setSpecsResponse,
   failCopilotVerify,
   holdDraftCheck,
   isDraftHeld,
@@ -48,6 +49,11 @@ const {
     evals_response = v ?? default_evals_response
   }
 
+  let specs_response: Record<string, unknown>[] = []
+  const setSpecsResponse = (v: Record<string, unknown>[]) => {
+    specs_response = v
+  }
+
   // Makes the studio server's copilot check reject, the way an unreachable
   // local server does — nothing on the page should notice.
   let copilot_verify_fails = false
@@ -60,7 +66,7 @@ const {
       return Promise.resolve({ data: evals_response, error: null })
     }
     if (path.endsWith("/specs")) {
-      return Promise.resolve({ data: [], error: null })
+      return Promise.resolve({ data: specs_response, error: null })
     }
     if (copilot_verify_fails && path.includes("verify_kiln_copilot_api_key")) {
       return Promise.reject(new Error("studio server unreachable"))
@@ -89,6 +95,7 @@ const {
     mockPage,
     mockClientGET,
     setEvalsResponse,
+    setSpecsResponse,
     failCopilotVerify,
     holdDraftCheck,
     isDraftHeld,
@@ -135,7 +142,7 @@ vi.mock("$app/stores", () => ({
 
 vi.mock("$app/navigation", () => ({
   goto: vi.fn(),
-  replaceState: vi.fn(),
+  replaceState: (url: URL) => window.history.replaceState({}, "", url),
 }))
 
 vi.mock("$lib/api_client", () => ({
@@ -338,5 +345,72 @@ describe("specs page — the Compare banner", () => {
     expect(banner.textContent).toContain(
       "Compare Models, Prompts, Tools, and Fine-Tunes",
     )
+  })
+})
+
+describe("specs page — a tag filter", () => {
+  const spec_named = (name: string, tags: string[]) => ({
+    id: `spec_${name}`,
+    name,
+    tags,
+    properties: { spec_type: "issue" },
+    priority: 1,
+    status: "active",
+    created_at: "2024-01-01T00:00:00Z",
+  })
+
+  async function open_evals(query: string, specs: Record<string, unknown>[]) {
+    window.history.replaceState({}, "", `/specs/proj1/task1${query}`)
+    setSpecsResponse(specs)
+    setEvalsResponse({ evals: [], load_error_count: 0 })
+    return await render_page()
+  }
+  const names_shown = (container: HTMLElement) =>
+    [...container.querySelectorAll("tbody tr")].map((row) =>
+      row.children[0].textContent?.trim(),
+    )
+
+  afterEach(() => {
+    cleanup()
+    setSpecsResponse([])
+    setEvalsResponse(null)
+    window.history.replaceState({}, "", "/")
+  })
+
+  it("says that nothing matches, and clears the filter", async () => {
+    const { container, queryByText, getByRole, queryByRole } = await open_evals(
+      "?tags=refunds&tags=tone",
+      [spec_named("Refunds", ["refunds"]), spec_named("Tone", ["tone"])],
+    )
+    expect(queryByText("Nothing matches this filter.")).toBeTruthy()
+    expect(queryByRole("table")).toBeNull()
+    const filter_button = () => getByRole("button", { name: /^filter/ })
+    expect(filter_button().textContent?.trim()).toBe("2")
+    expect(queryByRole("button", { name: "Select" })).toBeNull()
+
+    await fireEvent.click(getByRole("button", { name: "Clear Filter" }))
+    expect(queryByText("Nothing matches this filter.")).toBeNull()
+    expect(names_shown(container).sort()).toEqual(["Refunds", "Tone"])
+    expect(filter_button().textContent?.trim()).toBe("")
+    expect(window.location.search).toBe("")
+
+    await fireEvent.click(getByRole("button", { name: "Select" }))
+    expect(queryByText("0 selected")).toBeTruthy()
+  })
+
+  it("shows just the table when something matches", async () => {
+    const { container, queryByText } = await open_evals("?tags=tone", [
+      spec_named("Refunds", ["refunds"]),
+      spec_named("Tone", ["tone"]),
+    ])
+    expect(names_shown(container)).toEqual(["Tone"])
+    expect(queryByText("Nothing matches this filter.")).toBeNull()
+    expect(queryByText("Clear Filter")).toBeNull()
+  })
+
+  it("keeps the empty state of a task without evals", async () => {
+    const { queryByText } = await open_evals("?tags=tone", [])
+    expect(queryByText("Evals Ensure AI Quality")).toBeTruthy()
+    expect(queryByText("Nothing matches this filter.")).toBeNull()
   })
 })

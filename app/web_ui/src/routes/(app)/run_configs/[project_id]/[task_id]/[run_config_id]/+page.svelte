@@ -117,20 +117,20 @@
     title="Run Config"
     subtitle={run_config?.name || "Untitled"}
     breadcrumbs={[run_configs_breadcrumb(project_id, task_id)]}
-    action_buttons={[
-      {
-        label: "Clone",
-        disabled: loading || error !== null || !run_config,
-        handler: handleClone,
-      },
-      {
-        label: "Edit",
-        disabled: loading || error !== null,
-        handler: () => {
-          edit_dialog?.show()
-        },
-      },
-    ]}
+    action_buttons={run_config && !loading && !error
+      ? [
+          {
+            label: "Clone",
+            handler: handleClone,
+          },
+          {
+            label: "Edit",
+            handler: () => {
+              edit_dialog?.show()
+            },
+          },
+        ]
+      : []}
   >
     {#if loading}
       <div class="flex justify-center items-center h-full">

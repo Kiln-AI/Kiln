@@ -297,6 +297,19 @@ describe("Run Configs +page.svelte", () => {
     expect(primary_buttons()).toEqual(["Create Run Config"])
   })
 
+  it("names each checkbox after its run config", async () => {
+    set_run_configs(["rc_1", "rc_2"])
+    await render_page()
+    await fireEvent.click(button("Compare"))
+    const checkbox = (name: string) =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name })
+    expect(checkbox("Select Config rc_1").checked).toBe(false)
+
+    await fireEvent.click(checkbox("Select Config rc_2"))
+    expect(checkbox("Select Config rc_1").checked).toBe(false)
+    expect(checkbox("Select Config rc_2").checked).toBe(true)
+  })
+
   it("compares the selected run configs, 10 at most", async () => {
     await render_page()
     await fireEvent.click(button("Compare"))

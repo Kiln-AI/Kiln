@@ -17,6 +17,7 @@
   import { goto, replaceState } from "$app/navigation"
   import Dialog from "$lib/ui/dialog.svelte"
   import FilterTagsDialog from "$lib/ui/filter_tags_dialog.svelte"
+  import NoFilterMatches from "$lib/ui/no_filter_matches.svelte"
   import TableToolbar from "$lib/ui/table_toolbar.svelte"
   import AddTagsDialog from "$lib/ui/add_tags_dialog.svelte"
   import RemoveTagsDialog from "$lib/ui/remove_tags_dialog.svelte"
@@ -338,6 +339,8 @@
     sortColumn,
     sortDirection,
   ))
+
+  $: nothing_matches = filter_tags.length > 0 && sorted_specs?.length === 0
 
   function handleSort(column: SortableColumn) {
     let newDirection: "asc" | "desc" = "desc"
@@ -835,7 +838,9 @@
             bind:select_mode
             selected_count={selected_specs.size}
             filter_tags_count={filter_tags.length}
-            onToggleSelectMode={() => (select_mode = true)}
+            onToggleSelectMode={nothing_matches
+              ? undefined
+              : () => (select_mode = true)}
             onCancelSelection={() => {
               select_mode = false
               selected_specs = new Set()
@@ -856,197 +861,203 @@
             action_type="archive"
           />
         </div>
-        <div class="overflow-x-auto rounded-lg border">
-          <table class="table">
-            <thead>
-              <tr>
-                {#if select_mode}
-                  <th>
-                    {#key select_summary}
-                      <input
-                        type="checkbox"
-                        class="checkbox checkbox-sm mt-1"
-                        checked={select_summary === "all"}
-                        indeterminate={select_summary === "some"}
-                        on:change={(e) => select_all_clicked(e)}
-                      />
-                    {/key}
-                  </th>
-                {/if}
-                {#each tableColumns as column}
-                  {#if column.sortable && column.sortKey}
-                    <th
-                      on:click={() => handleColumnClick(column.sortKey)}
-                      class="hover:bg-base-200 cursor-pointer"
-                    >
-                      {column.label}
-                      <span class="inline-block w-3 text-center">
-                        {sortColumn === column.sortKey
-                          ? sortDirection === "asc"
-                            ? "▲"
-                            : "▼"
-                          : "\u200B"}
-                      </span>
-                    </th>
-                  {:else}
+        {#if nothing_matches}
+          <NoFilterMatches on_clear={() => updateURL({ tags: [] })} />
+        {:else}
+          <div class="overflow-x-auto rounded-lg border">
+            <table class="table">
+              <thead>
+                <tr>
+                  {#if select_mode}
                     <th>
-                      {column.label}
-                    </th>
-                  {/if}
-                {/each}
-              </tr>
-            </thead>
-            <tbody>
-              {#each sorted_specs || [] as row}
-                {#if row.type === "spec"}
-                  {@const spec = row.data}
-                  {@const spec_eval = spec.eval_id
-                    ? evals_by_id.get(spec.eval_id)
-                    : null}
-                  <tr
-                    class="{select_mode
-                      ? ''
-                      : 'hover'} cursor-pointer {select_mode &&
-                    spec.id &&
-                    selected_specs.has(spec.id)
-                      ? 'bg-base-200'
-                      : ''} {resolved_status(spec, evals_by_id) === 'archived'
-                      ? 'text-base-content/60'
-                      : ''}"
-                    on:click={() => {
-                      if (select_mode) {
-                        toggle_selection(spec.id || "")
-                      } else {
-                        goto(`/specs/${project_id}/${task_id}/${spec.id}`)
-                      }
-                    }}
-                  >
-                    {#if select_mode}
-                      <td>
+                      {#key select_summary}
                         <input
                           type="checkbox"
-                          class="checkbox checkbox-sm"
-                          checked={(spec.id && selected_specs.has(spec.id)) ||
-                            false}
+                          class="checkbox checkbox-sm mt-1"
+                          checked={select_summary === "all"}
+                          indeterminate={select_summary === "some"}
+                          on:change={(e) => select_all_clicked(e)}
                         />
-                      </td>
+                      {/key}
+                    </th>
+                  {/if}
+                  {#each tableColumns as column}
+                    {#if column.sortable && column.sortKey}
+                      <th
+                        on:click={() => handleColumnClick(column.sortKey)}
+                        class="hover:bg-base-200 cursor-pointer"
+                      >
+                        {column.label}
+                        <span class="inline-block w-3 text-center">
+                          {sortColumn === column.sortKey
+                            ? sortDirection === "asc"
+                              ? "▲"
+                              : "▼"
+                            : "\u200B"}
+                        </span>
+                      </th>
+                    {:else}
+                      <th>
+                        {column.label}
+                      </th>
                     {/if}
-                    <td class="font-medium">{spec.name}</td>
-                    <td>
-                      {eval_type_display(
-                        spec,
-                        spec_eval,
-                        spec.eval_id ? judge_types.get(spec.eval_id) : null,
-                      )}
-                    </td>
-                    <td>
-                      {#if spec_eval}
+                  {/each}
+                </tr>
+              </thead>
+              <tbody>
+                {#each sorted_specs || [] as row}
+                  {#if row.type === "spec"}
+                    {@const spec = row.data}
+                    {@const spec_eval = spec.eval_id
+                      ? evals_by_id.get(spec.eval_id)
+                      : null}
+                    <tr
+                      class="{select_mode
+                        ? ''
+                        : 'hover'} cursor-pointer {select_mode &&
+                      spec.id &&
+                      selected_specs.has(spec.id)
+                        ? 'bg-base-200'
+                        : ''} {resolved_status(spec, evals_by_id) === 'archived'
+                        ? 'text-base-content/60'
+                        : ''}"
+                      on:click={() => {
+                        if (select_mode) {
+                          toggle_selection(spec.id || "")
+                        } else {
+                          goto(`/specs/${project_id}/${task_id}/${spec.id}`)
+                        }
+                      }}
+                    >
+                      {#if select_mode}
+                        <td>
+                          <input
+                            type="checkbox"
+                            class="checkbox checkbox-sm"
+                            checked={(spec.id && selected_specs.has(spec.id)) ||
+                              false}
+                          />
+                        </td>
+                      {/if}
+                      <td class="font-medium">{spec.name}</td>
+                      <td>
+                        {eval_type_display(
+                          spec,
+                          spec_eval,
+                          spec.eval_id ? judge_types.get(spec.eval_id) : null,
+                        )}
+                      </td>
+                      <td>
+                        {#if spec_eval}
+                          <EditablePriorityField
+                            evaluator={spec_eval}
+                            options={getPriorityOptions()}
+                            aria_label="Priority"
+                            onUpdate={handlePriorityUpdate}
+                          />
+                        {:else}
+                          <span class="px-2"
+                            >{formatPriority(spec.priority)}</span
+                          >
+                        {/if}
+                      </td>
+                      <td>
+                        {#if spec_eval}
+                          <EditableStatusField
+                            evaluator={spec_eval}
+                            options={getStatusOptions()}
+                            aria_label="Status"
+                            onUpdate={handleStatusUpdate}
+                          />
+                        {:else}
+                          <span class="px-2">{capitalize(spec.status)}</span>
+                        {/if}
+                      </td>
+                      <td>
+                        {#if spec.tags && spec.tags.length > 0}
+                          {@const tagDisplay = formatTagsDisplay(spec.tags)}
+                          <div
+                            class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full cursor-pointer hover:bg-gray-300"
+                            on:click={(e) => showTagsDialog(spec.tags, e)}
+                            role="button"
+                            tabindex="0"
+                            on:keydown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault()
+                                showTagsDialog(spec.tags, e)
+                              }
+                            }}
+                          >
+                            <span class="truncate">{tagDisplay.firstTag}</span>
+                            {#if tagDisplay.othersCount > 0}
+                              <span class="ml-1 font-medium text-nowrap">
+                                +{tagDisplay.othersCount} more
+                              </span>
+                            {/if}
+                          </div>
+                        {:else}
+                          <span class="text-gray-500">None</span>
+                        {/if}
+                      </td>
+                      <td class="text-sm text-gray-500">
+                        {formatDate(spec.created_at)}
+                      </td>
+                    </tr>
+                  {:else if row.type === "legacy_eval"}
+                    {@const eval_data = row.data}
+                    <tr
+                      class="{select_mode
+                        ? ''
+                        : 'hover'} cursor-pointer {eval_data.status ===
+                      'archived'
+                        ? 'text-base-content/60'
+                        : ''}"
+                      on:click={() => {
+                        if (!select_mode && eval_data.id) {
+                          goto(
+                            `/specs/${project_id}/${task_id}/legacy/${eval_data.id}`,
+                          )
+                        }
+                      }}
+                    >
+                      {#if select_mode}
+                        <td></td>
+                      {/if}
+                      <td class="font-medium">{eval_data.name}</td>
+                      <td>
+                        {eval_type_display(
+                          null,
+                          eval_data,
+                          eval_data.id ? judge_types.get(eval_data.id) : null,
+                        )}
+                      </td>
+                      <td>
                         <EditablePriorityField
-                          evaluator={spec_eval}
+                          evaluator={eval_data}
                           options={getPriorityOptions()}
                           aria_label="Priority"
                           onUpdate={handlePriorityUpdate}
                         />
-                      {:else}
-                        <span class="px-2">{formatPriority(spec.priority)}</span
-                        >
-                      {/if}
-                    </td>
-                    <td>
-                      {#if spec_eval}
+                      </td>
+                      <td>
                         <EditableStatusField
-                          evaluator={spec_eval}
+                          evaluator={eval_data}
                           options={getStatusOptions()}
                           aria_label="Status"
                           onUpdate={handleStatusUpdate}
                         />
-                      {:else}
-                        <span class="px-2">{capitalize(spec.status)}</span>
-                      {/if}
-                    </td>
-                    <td>
-                      {#if spec.tags && spec.tags.length > 0}
-                        {@const tagDisplay = formatTagsDisplay(spec.tags)}
-                        <div
-                          class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full cursor-pointer hover:bg-gray-300"
-                          on:click={(e) => showTagsDialog(spec.tags, e)}
-                          role="button"
-                          tabindex="0"
-                          on:keydown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault()
-                              showTagsDialog(spec.tags, e)
-                            }
-                          }}
-                        >
-                          <span class="truncate">{tagDisplay.firstTag}</span>
-                          {#if tagDisplay.othersCount > 0}
-                            <span class="ml-1 font-medium text-nowrap">
-                              +{tagDisplay.othersCount} more
-                            </span>
-                          {/if}
-                        </div>
-                      {:else}
-                        <span class="text-gray-500">None</span>
-                      {/if}
-                    </td>
-                    <td class="text-sm text-gray-500">
-                      {formatDate(spec.created_at)}
-                    </td>
-                  </tr>
-                {:else if row.type === "legacy_eval"}
-                  {@const eval_data = row.data}
-                  <tr
-                    class="{select_mode
-                      ? ''
-                      : 'hover'} cursor-pointer {eval_data.status === 'archived'
-                      ? 'text-base-content/60'
-                      : ''}"
-                    on:click={() => {
-                      if (!select_mode && eval_data.id) {
-                        goto(
-                          `/specs/${project_id}/${task_id}/legacy/${eval_data.id}`,
-                        )
-                      }
-                    }}
-                  >
-                    {#if select_mode}
-                      <td></td>
-                    {/if}
-                    <td class="font-medium">{eval_data.name}</td>
-                    <td>
-                      {eval_type_display(
-                        null,
-                        eval_data,
-                        eval_data.id ? judge_types.get(eval_data.id) : null,
-                      )}
-                    </td>
-                    <td>
-                      <EditablePriorityField
-                        evaluator={eval_data}
-                        options={getPriorityOptions()}
-                        aria_label="Priority"
-                        onUpdate={handlePriorityUpdate}
-                      />
-                    </td>
-                    <td>
-                      <EditableStatusField
-                        evaluator={eval_data}
-                        options={getStatusOptions()}
-                        aria_label="Status"
-                        onUpdate={handleStatusUpdate}
-                      />
-                    </td>
-                    <td class="text-gray-500">None</td>
-                    <td class="text-sm text-gray-500">
-                      {formatDate(eval_data.created_at)}
-                    </td>
-                  </tr>
-                {/if}
-              {/each}
-            </tbody>
-          </table>
-        </div>
+                      </td>
+                      <td class="text-gray-500">None</td>
+                      <td class="text-sm text-gray-500">
+                        {formatDate(eval_data.created_at)}
+                      </td>
+                    </tr>
+                  {/if}
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
       </div>
     {/if}
   </div>

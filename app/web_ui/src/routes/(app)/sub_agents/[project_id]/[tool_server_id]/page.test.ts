@@ -208,6 +208,33 @@ describe("Sub-Agent detail +page.svelte", () => {
     })
   })
 
+  describe("its buttons", () => {
+    const buttons = () =>
+      ["Clone", "Archive", "Unarchive"].filter((name) =>
+        screen.queryByRole("button", { name }),
+      )
+
+    it("show once it has loaded", async () => {
+      let finish_loading = (_: object) => {}
+      respond_with(new Promise((resolve) => (finish_loading = resolve)))
+      render(Page)
+      await vi.waitFor(() => expect(mock_get).toHaveBeenCalled())
+      expect(buttons()).toEqual([])
+
+      finish_loading({
+        data: { id: "ts_1", type: "kiln_task", name: "n", properties },
+      })
+      await vi.waitFor(() => expect(buttons()).toEqual(["Clone", "Archive"]))
+    })
+
+    it("aren't there for one that didn't load", async () => {
+      respond_with({ error: { message: "No such tool server" } })
+      render(Page)
+      expect(await screen.findByText("Error Loading Sub-Agent")).toBeTruthy()
+      expect(buttons()).toEqual([])
+    })
+  })
+
   it("goes back to the list when it didn't load", async () => {
     respond_with({ error: { message: "No such tool server" } })
     render(Page)

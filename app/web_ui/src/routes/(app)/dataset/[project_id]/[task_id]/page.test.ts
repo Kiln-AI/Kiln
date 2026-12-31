@@ -29,7 +29,10 @@ const { mockPage, mockClientGET, mockGoto } = vi.hoisted(() => {
 })
 
 vi.mock("$app/stores", () => ({ page: mockPage }))
-vi.mock("$app/navigation", () => ({ goto: mockGoto, replaceState: vi.fn() }))
+vi.mock("$app/navigation", () => ({
+  goto: mockGoto,
+  replaceState: (url: URL) => window.history.replaceState({}, "", url),
+}))
 vi.mock("$lib/api_client", () => ({ client: { GET: mockClientGET } }))
 vi.mock("$lib/stores", () => ({
   model_info: writable(null),
@@ -96,6 +99,7 @@ describe("dataset +page.svelte", () => {
     cleanup()
     vi.restoreAllMocks()
     tag_store_by_task_id.set({})
+    window.history.replaceState({}, "", "/")
   })
 
   it("requests the tag counts only after the run summaries arrive", async () => {
@@ -194,5 +198,104 @@ describe("dataset +page.svelte", () => {
       getByRole("button", { name: "Generate Synthetic Data" }),
     )
     expect(mockGoto).toHaveBeenLastCalledWith("/generate/proj1/task1")
+  })
+
+  describe("with a tag filter", () => {
+    const run_named = (id: string, tags: string[]): RunSummary => ({
+      ...run_summary,
+      id,
+      input_preview: id,
+      tags,
+    })
+
+    async function open_dataset(query: string, runs: RunSummary[]) {
+      window.history.replaceState({}, "", `/dataset/proj1/task1${query}`)
+      const page = render(Page)
+      await settle()
+      resolve_summaries({ data: runs, error: null })
+      await settle()
+      return page
+    }
+    const inputs_shown = (container: HTMLElement) =>
+      [...container.querySelectorAll("tbody tr")].map((row) =>
+        row.children[5].textContent?.trim(),
+      )
+    const page_buttons = (container: HTMLElement) =>
+      [...container.querySelectorAll(".join-item")].map((button) => [
+        button.textContent?.trim(),
+        button.classList.contains("btn-active"),
+      ])
+
+    it("says that nothing matches, and clears the filter", async () => {
+      const { container, queryByText, getByRole, queryByRole } =
+        await open_dataset("?sort=source&page=2&tags=golden&tags=eval", [
+          run_named("Refund", ["golden"]),
+          run_named("Late order", ["eval"]),
+        ])
+      expect(queryByText("Nothing matches this filter.")).toBeTruthy()
+      expect(queryByRole("table")).toBeNull()
+      expect(queryByRole("button", { name: "Select" })).toBeNull()
+
+      await fireEvent.click(getByRole("button", { name: "Clear Filter" }))
+      expect(queryByText("Nothing matches this filter.")).toBeNull()
+      expect(inputs_shown(container).sort()).toEqual(["Late order", "Refund"])
+      expect(getByRole("button", { name: "filter" }).textContent?.trim()).toBe(
+        "",
+      )
+      expect(window.location.search).toBe("?sort=source&page=1")
+
+      await fireEvent.click(getByRole("button", { name: "Select" }))
+      expect(queryByText("0 selected")).toBeTruthy()
+    })
+
+    it("shows just the table when something matches", async () => {
+      const { container, queryByText } = await open_dataset("?tags=golden", [
+        run_named("Refund", ["golden"]),
+        run_named("Late order", ["eval"]),
+      ])
+      expect(inputs_shown(container)).toEqual(["Refund"])
+      expect(queryByText("Nothing matches this filter.")).toBeNull()
+      expect(queryByText("Clear Filter")).toBeNull()
+    })
+
+    it("keeps the empty state of a dataset without data", async () => {
+      const { queryByText } = await open_dataset("?tags=golden", [])
+      expect(queryByText("Manually Add Data")).toBeTruthy()
+      expect(queryByText("Nothing matches this filter.")).toBeNull()
+    })
+
+    // A page holds 1,000 runs.
+    const three_pages = Array.from({ length: 2001 }, (_, i) =>
+      run_named(`Run ${i}`, i < 1001 ? ["golden"] : i < 1003 ? ["eval"] : []),
+    )
+
+    it("has as many page numbers as the filter leaves pages", async () => {
+      const { container } = await open_dataset(
+        "?page=2&tags=golden",
+        three_pages,
+      )
+      expect(inputs_shown(container)).toHaveLength(1)
+      expect(page_buttons(container)).toEqual([
+        ["1", false],
+        ["2", true],
+      ])
+    })
+
+    it("goes back to the first page when a filter is set on a later one", async () => {
+      const { container, getByText } = await open_dataset(
+        "?page=3",
+        three_pages,
+      )
+      expect(inputs_shown(container)).toHaveLength(1)
+      expect(page_buttons(container)).toEqual([
+        ["1", false],
+        ["2", false],
+        ["3", true],
+      ])
+
+      await fireEvent.click(getByText("eval (2)"))
+      expect(inputs_shown(container).sort()).toEqual(["Run 1001", "Run 1002"])
+      expect(page_buttons(container)).toEqual([])
+    })
   })
 })

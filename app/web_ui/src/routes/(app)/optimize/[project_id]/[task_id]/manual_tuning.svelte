@@ -23,7 +23,6 @@
         <button
           type="button"
           class="flex flex-col items-stretch rounded-lg border p-4 text-left transition-all duration-200 hover:border-primary/50 hover:shadow-md"
-          aria-label={title}
           on:click={on_click}
         >
           <span class="text-base font-medium">{title}</span>
@@ -31,7 +30,10 @@
           <span class="mt-auto flex flex-col gap-2">
             {#each Object.entries(metrics) as [label, score]}
               <span class="flex items-center gap-3">
-                <span class="w-24 flex-none text-xs text-gray-500">{label}</span
+                <span class="sr-only">{label}: {score} of {MAX_SCORE}.</span>
+                <span
+                  class="w-24 flex-none text-xs text-gray-500"
+                  aria-hidden="true">{label}</span
                 >
                 <span class="flex grow gap-1.5">
                   {#each { length: MAX_SCORE } as _, i}
