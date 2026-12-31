@@ -5,6 +5,7 @@
   import Warning from "$lib/ui/warning.svelte"
   import {
     create_run_config_dialog_link,
+    eval_judges_link,
     experiment_lineage_link,
   } from "$lib/utils/link_builder"
   import { tuner_commands } from "./tuner_commands"
@@ -50,7 +51,6 @@
         }),
   }
 
-  $: evals_href = `/specs/${project_id}/${task_id}`
   let eval_steps: Record<EvalStep, Omit<Step, "title">>
   $: eval_steps = {
     ready: { text: "Uses the active evals of this task.", done: true },
@@ -59,13 +59,18 @@
       done: false,
       action: {
         label: "Create Eval",
-        href: `${evals_href}/select_template`,
+        href: `/specs/${project_id}/${task_id}/select_template`,
       },
     },
     no_judge: {
       text: "None of your evals has a default judge.",
       done: false,
-      action: { label: "Open Evals", href: evals_href },
+      action: readiness?.needs_judge
+        ? {
+            label: "Select Judge",
+            href: eval_judges_link(project_id, task_id, readiness.needs_judge),
+          }
+        : undefined,
     },
     unknown: {
       text: "Kiln couldn't check your evals. Harness Tuner checks them when it starts.",

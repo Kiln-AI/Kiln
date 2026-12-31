@@ -1,4 +1,4 @@
-import type { ToolSetType } from "$lib/types"
+import type { Eval, ToolSetType } from "$lib/types"
 import { assertNever } from "$lib/utils/exhaustive"
 
 const FINE_TUNE_PROMPT_PREFIX = "fine_tune_prompt::"
@@ -97,6 +97,30 @@ export function run_configs_breadcrumb(
     // Without a current task, the link still opens a page that says so.
     href: run_configs_link(project_id, String(task_id)),
   }
+}
+
+export type EvalJudgesTarget = {
+  eval_id: string
+  /** Null for an eval without a spec. */
+  spec_id: string | null
+  template: Eval["template"]
+}
+
+/** The page where the default judge of an eval is chosen. */
+export function eval_judges_link(
+  project_id: string,
+  task_id: string,
+  { eval_id, spec_id, template }: EvalJudgesTarget,
+): string {
+  const eval_path = encode_path(
+    project_id,
+    task_id,
+    spec_id ?? "legacy",
+    eval_id,
+  )
+  // A RAG eval's default judge is chosen where its run configs are compared.
+  const page = template === "rag" ? "compare_run_configs" : "eval_configs"
+  return `/specs${eval_path}/${page}`
 }
 
 export function sub_agents_link(project_id: string): string {

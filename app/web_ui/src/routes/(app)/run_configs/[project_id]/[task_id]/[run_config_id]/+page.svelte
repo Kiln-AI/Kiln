@@ -115,7 +115,7 @@
 <div class="max-w-[1400px]">
   <AppPage
     title="Run Config"
-    subtitle={run_config?.name || "Untitled"}
+    subtitle={run_config?.name || "Unnamed"}
     breadcrumbs={[run_configs_breadcrumb(project_id, task_id)]}
     action_buttons={run_config && !loading && !error
       ? [
@@ -142,7 +142,7 @@
       </div>
     {:else if !properties}
       <div class="text-error text-sm">
-        Failed to load run config, please refresh the page and try again.
+        Run config not found. Refresh the page and try again.
       </div>
     {:else}
       <PropertyList {properties} />

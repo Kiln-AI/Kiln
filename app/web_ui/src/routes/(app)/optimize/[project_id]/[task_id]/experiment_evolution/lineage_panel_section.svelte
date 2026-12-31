@@ -1,13 +1,16 @@
 <script lang="ts">
+  import SettingsHeader from "$lib/ui/settings_header.svelte"
+
   export let title: string
 </script>
 
-<!-- The sidebar section title of the spec and run pages, the same style as
-     PropertyList's own title. -->
 <section class="flex flex-col gap-4">
-  <div class="flex flex-col">
-    <h2 class="text-xl font-bold">{title}</h2>
-    <slot name="subtitle" />
-  </div>
+  {#if $$slots.subtitle}
+    <SettingsHeader {title} show_divider={false}>
+      <slot name="subtitle" slot="subtitle" />
+    </SettingsHeader>
+  {:else}
+    <SettingsHeader {title} show_divider={false} />
+  {/if}
   <slot />
 </section>

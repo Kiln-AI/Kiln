@@ -180,6 +180,14 @@ describe("LineagePanel", () => {
     expect(container.textContent).toContain("Tried a kinder prompt.")
   })
 
+  it("has a line under a section's title only when there's something on it", () => {
+    const { container } = render_panel("child")
+    const lines = [...container.querySelectorAll("h2")].map(
+      (title) => title.nextElementSibling?.textContent?.trim() ?? null,
+    )
+    expect(lines).toEqual([null, "Compare to others", null])
+  })
+
   it("shows each single change as the new value, linked, over the old one", () => {
     const { container } = render_panel("child")
     const rows = container.querySelector(

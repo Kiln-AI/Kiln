@@ -14,12 +14,12 @@ test.describe("Tools management", () => {
   - Route is /tools/{project_id}
   - Empty state shows "Add Tools to Your Project" title via Intro component
   - Two description paragraphs about tool capabilities
-  - "Add Tool" link/button visible in empty state
+  - "Add Tools" link/button visible in empty state
 
   ## Assertions
   - Page heading "Tools" is visible.
   - "Add Tools to Your Project" text is visible.
-  - "Add Tool" link is visible in the empty state.
+  - "Add Tools" link is visible in the empty state.
   */
   test("tools overview page shows empty state", async ({
     page,
@@ -37,7 +37,7 @@ test.describe("Tools management", () => {
 
     await expect(page.getByText("Add Tools to Your Project")).toBeVisible()
 
-    await expect(page.getByRole("link", { name: "Add Tool" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Add Tools" })).toBeVisible()
   })
 
   /* @act
@@ -215,7 +215,7 @@ test.describe("Tools management", () => {
   /* @act
   ## Goals
   Navigating from the empty tools overview page to the add tools page works
-  via the "Add Tool" link in the empty state.
+  via the "Add Tools" link in the empty state.
 
   ## Fixtures
   - registeredUser
@@ -223,11 +223,11 @@ test.describe("Tools management", () => {
 
   ## Hints
   - Start at /tools/{project_id} which shows empty state
-  - Click "Add Tool" link
+  - Click "Add Tools" link
   - Should navigate to /tools/{project_id}/add_tools
 
   ## Assertions
-  - After clicking "Add Tool", URL contains /add_tools.
+  - After clicking "Add Tools", URL contains /add_tools.
   - "Add Tools" heading is visible on the destination page.
   */
   test("empty state add tool link navigates to add tools page", async ({
@@ -242,7 +242,7 @@ test.describe("Tools management", () => {
 
     await expect(page.getByText("Add Tools to Your Project")).toBeVisible()
 
-    await page.getByRole("link", { name: "Add Tool" }).click()
+    await page.getByRole("link", { name: "Add Tools" }).click()
 
     await page.waitForURL(`**/tools/${project.id}/add_tools`)
 

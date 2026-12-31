@@ -418,7 +418,7 @@
               >
                 <td class="font-medium">{tool.name}</td>
                 <td class="text-sm">{toolServerTypeToString(tool.type)}</td>
-                <td class="text-sm">{tool.description || "N/A"}</td>
+                <td class="text-sm">{tool.description || "None"}</td>
                 <td class="text-sm">
                   {#if missing_secrets}
                     <Warning
@@ -480,7 +480,7 @@
             {/each}
             {#if demo_tools_enabled}
               <tr>
-                <td class="font-medium">Math Demo Tools</td>
+                <td class="font-medium">Math Tools Demo</td>
                 <td class="text-sm">Built-in Tools</td>
                 <td class="text-sm"
                   >Basic math tools: add, subtract, multiply, divide.

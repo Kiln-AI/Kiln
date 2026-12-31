@@ -15,7 +15,16 @@ const COMMANDS =
   "uv tool install harness-tuner\n" +
   "harness-tuner --project-id p1 --task-id t1"
 const V12 = { name: "v12", is_default: true }
-const READY: TunerReadiness = { start_from: V12, evals: "ready" }
+const READY: TunerReadiness = {
+  start_from: V12,
+  evals: "ready",
+  needs_judge: null,
+}
+const NO_JUDGE: TunerReadiness = {
+  start_from: V12,
+  evals: "no_judge",
+  needs_judge: { eval_id: "e1", spec_id: "s1", template: null },
+}
 
 const write_text = vi.fn()
 
@@ -121,7 +130,7 @@ describe("HarnessTunerCard", () => {
   })
 
   it("asks for a run config first, and then for an eval", () => {
-    render_card({ start_from: null, evals: "no_active_eval" })
+    render_card({ ...READY, start_from: null, evals: "no_active_eval" })
     expect_steps_left("Two Steps Before You Can Tune")
     expect(step(0)).toEqual(RUN_CONFIG_MISSING)
     expect(step(1)).toEqual({
@@ -133,14 +142,14 @@ describe("HarnessTunerCard", () => {
   })
 
   it("asks only for a run config when there's an eval", () => {
-    render_card({ start_from: null, evals: "ready" })
+    render_card({ ...READY, start_from: null })
     expect_steps_left("One Step Before You Can Tune")
     expect(step(0)).toEqual(RUN_CONFIG_MISSING)
     expect(step(1)).toEqual(EVAL_DONE)
   })
 
   it("asks only for an eval when there's a run config", () => {
-    render_card({ start_from: V12, evals: "no_active_eval" })
+    render_card({ ...READY, evals: "no_active_eval" })
     expect_steps_left("One Step Before You Can Tune")
     expect(step(0).mark).toBe("done")
     expect(step(1).button).toEqual([
@@ -151,24 +160,32 @@ describe("HarnessTunerCard", () => {
   })
 
   it("asks for a default judge when no active eval has one", () => {
-    render_card({ start_from: V12, evals: "no_judge" })
+    render_card(NO_JUDGE)
     expect_steps_left("One Step Before You Can Tune")
     expect(step(1)).toEqual({
       mark: "2",
       title: "Eval",
       text: "None of your evals has a default judge.",
-      button: ["Open Evals", "/specs/p1/t1", "blue"],
+      button: ["Select Judge", "/specs/p1/t1/s1/e1/eval_configs", "blue"],
     })
   })
 
+  it("opens the judges of an eval without a spec, too", () => {
+    render_card({
+      ...NO_JUDGE,
+      needs_judge: { eval_id: "e1", spec_id: null, template: null },
+    })
+    expect(step(1).button?.[1]).toBe("/specs/p1/t1/legacy/e1/eval_configs")
+  })
+
   it("shows the commands when the evals couldn't be checked", () => {
-    render_card({ start_from: V12, evals: "unknown" })
+    render_card({ ...READY, evals: "unknown" })
     expect_commands()
     expect(step(1)).toEqual(EVAL_UNKNOWN)
   })
 
   it("still asks for a run config when the evals couldn't be checked", () => {
-    render_card({ start_from: null, evals: "unknown" })
+    render_card({ ...READY, start_from: null, evals: "unknown" })
     expect_steps_left("One Step Before You Can Tune")
     expect(step(0)).toEqual(RUN_CONFIG_MISSING)
     expect(step(1)).toEqual(EVAL_UNKNOWN)
@@ -196,11 +213,7 @@ describe("HarnessTunerCard", () => {
 
   it.each<[string, TunerReadiness | null, string[]]>([
     ["it's ready", READY, ["Ready to Tune", "Run in Your Terminal"]],
-    [
-      "a step is missing",
-      { ...READY, evals: "no_judge" },
-      ["One Step Before You Can Tune"],
-    ],
+    ["a step is missing", NO_JUDGE, ["One Step Before You Can Tune"]],
     ["the evals load", null, []],
   ])(
     "ends with Experiment Evolution when %s, if it has something to show",

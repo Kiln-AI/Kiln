@@ -489,6 +489,16 @@ describe("what Run Configs shows, by how many the task has", () => {
     expect(assistant_context()).toMatch(/list.*chart.*compare/i)
   })
 
+  it.each([[[]], [["rc_1"]], [["rc_1", "rc_2"]]])(
+    "tells the Assistant about them by the name on the page (%j)",
+    async (ids) => {
+      set_run_configs(ids)
+      await render_page()
+      expect(assistant_context()).toMatch(/^Run configs for project ID proj1/)
+      expect(assistant_context()).not.toMatch(/run configuration/i)
+    },
+  )
+
   it("shows the list as soon as the first one is created", async () => {
     set_run_configs([])
     await render_page()

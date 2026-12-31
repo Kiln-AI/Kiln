@@ -177,18 +177,18 @@
   /** What the Assistant is told is on the page, by how many run configs it has. */
   function describe_contents(count: number): string {
     if (count === 0) {
-      return "The task has none yet. The page says what a run configuration is, and the user can create the first one here."
+      return "The task has none yet. The page says what a run config is, and the user can create the first one here."
     }
-    const list = `Lists all Run Configurations for this task (total count ${count}) with their prompt, model, tools and skills.`
+    const list = `Lists all run configs for this task (total count ${count}) with their prompt, model, tools, and skills.`
     return count === 1
-      ? `${list} The user can create, clone and star them here, and set the task's default.`
-      : `${list} Once two of them have an eval score, a chart above the list compares them by any two metrics, such as eval scores and cost. The user can create, clone, star and compare them here, and set the task's default.`
+      ? `${list} The user can create, clone, and star them here, and set the task's default.`
+      : `${list} Once two of them have an eval score, a chart above the list compares them by any two metrics, such as eval scores and cost. The user can create, clone, star, and compare them here, and set the task's default.`
   }
 
   $: agentInfo.set({
     name: "Run Configs",
     description: [
-      `Run configurations for project ID ${project_id}, task ID ${task_id}.`,
+      `Run configs for project ID ${project_id}, task ID ${task_id}.`,
       ...(loading || error ? [] : [describe_contents(run_configs.length)]),
     ].join(" "),
   })

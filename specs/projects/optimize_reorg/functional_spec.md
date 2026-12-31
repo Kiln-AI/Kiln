@@ -137,7 +137,7 @@ The steps:
 | Step | Done when | Text when done | When missing |
 |---|---|---|---|
 | Run Config | The task has a run config | "Starts from {name}, your default." Without a default: "Starts from {name}, your newest." | "A config to start optimization from." Button "Create Config" opens Run Configs with the "Create Run Config" dialog open |
-| Eval | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Open Evals" opens Evals |
+| Eval | An active eval has a default judge. An eval with no spec counts as active | "Uses the active evals of this task." | No active eval: "Tells the tuner what good looks like." Button "Create Eval" opens the Create Eval page. Active evals, none with a default judge: "None of your evals has a default judge." Button "Select Judge" opens the page where you choose the default judge of the first active eval: its Compare Judges page, or its Compare Run Configs page when it's a RAG eval |
 
 These are Harness Tuner's own rules, except one: it also checks that Kiln can load each judge. The page doesn't. The tuner explains that itself when it starts.
 

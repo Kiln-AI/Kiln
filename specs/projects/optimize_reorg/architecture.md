@@ -165,8 +165,11 @@ export type EvalStep = "ready" | "no_active_eval" | "no_judge" | "unknown"
 export type TunerReadiness = {
   /** The run config the tuner starts from: the default, else the newest. */
   start_from: { name: string; is_default: boolean } | null
-  evals: EvalStep
-}
+} & (
+  | { evals: Exclude<EvalStep, "no_judge">; needs_judge: null }
+  /** `needs_judge` is the first eval the tuner would use. */
+  | { evals: "no_judge"; needs_judge: EvalJudgesTarget }
+)
 
 /** `evals` and `specs` are null when they didn't load. */
 export function tuner_readiness(
@@ -175,6 +178,7 @@ export function tuner_readiness(
 ```
 
 - An eval is active when its spec's status is `active`, or when no spec points to it. It has a default judge when `current_config_id` is set. This is `measurable_evals` in Harness Tuner's `setup.py`. A comment in each names the other.
+- `eval_judges_link` in `link_builder.ts` gives the page where an eval's default judge is chosen. "Select Judge" on Compare uses it too.
 - A default run config that no longer exists counts as no default.
 - Links to Experiment Evolution show when `has_experiment_evolution(run_configs)`, in `lineage_graph.ts`: the graph has at least one line to draw. That's the graph page's own test for its empty state. Run Configs and Compare use it too.
 - The commands: an ID that matches `/^[\w.-]+$/` is written as it is. Any other goes in single quotes, with `'` inside written as `'\''`.

@@ -287,6 +287,7 @@
             bind:selected_run_config_id
             run_page={false}
             description="The model, prompt, and tools it runs with."
+            empty_label="Select a run config"
             filter_run_configs={(config) =>
               isKilnAgentRunConfig(config.run_config_properties)}
           />

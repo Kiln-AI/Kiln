@@ -113,7 +113,7 @@ describe("the page of one run config", () => {
     [
       "doesn't exist",
       null,
-      "Failed to load run config, please refresh the page and try again.",
+      "Run config not found. Refresh the page and try again.",
     ],
     ["fails to load", new Error("Busy"), "Unexpected error: Busy"],
   ])("says so, without buttons, when it %s", async (_, loaded, message) => {
@@ -125,5 +125,11 @@ describe("the page of one run config", () => {
       ),
     ).toEqual([message])
     expect(button_names()).toEqual([])
+  })
+
+  it("says Unnamed for one without a name", async () => {
+    render(Page)
+    await finish_loading(make_agent_config({ id: "rc_1", name: "" }))
+    expect(subtitle()).toBe("Unnamed")
   })
 })

@@ -142,6 +142,9 @@ describe("Add Sub-Agent +page.svelte", () => {
     )
     await vi.waitFor(() => expect(has_submit()).toBe(true))
     expect(name_field().value).toBe("refund_check")
+    expect(
+      screen.getByRole("button", { name: "Run Config" }).textContent?.trim(),
+    ).toBe("Select a run config")
   })
 
   it("adds the sub-agent that a clone link fills in, and opens the list", async () => {

@@ -1,4 +1,5 @@
 import type { Eval, Spec, Task, TaskRunConfig } from "$lib/types"
+import type { EvalJudgesTarget } from "$lib/utils/link_builder"
 
 export type EvalStep =
   | "ready"
@@ -9,8 +10,12 @@ export type EvalStep =
 export type TunerReadiness = {
   /** The run config the tuner starts from: the default, else the newest. */
   start_from: { name: string; is_default: boolean } | null
-  evals: EvalStep
-}
+} & EvalReadiness
+
+type EvalReadiness =
+  | { evals: Exclude<EvalStep, "no_judge">; needs_judge: null }
+  /** `needs_judge` is the first eval the tuner would use. */
+  | { evals: "no_judge"; needs_judge: EvalJudgesTarget }
 
 /**
  * What Harness Tuner finds when it starts on this task. `evals` and `specs` are
@@ -27,7 +32,9 @@ export function tuner_readiness(
 ): TunerReadiness {
   return {
     start_from: start_from(task, run_configs),
-    evals: evals && specs ? eval_step(evals, specs) : "unknown",
+    ...(evals && specs
+      ? eval_readiness(evals, specs)
+      : { evals: "unknown", needs_judge: null }),
   }
 }
 
@@ -55,18 +62,25 @@ function created_ms({ created_at }: TaskRunConfig): number {
   return created_at ? Date.parse(created_at) : 0
 }
 
-function eval_step(evals: Eval[], specs: Spec[]): EvalStep {
-  const status_by_eval = new Map(
-    specs.map(({ eval_id, status }) => [eval_id, status]),
-  )
+function eval_readiness(evals: Eval[], specs: Spec[]): EvalReadiness {
+  const spec_by_eval = new Map(specs.map((spec) => [spec.eval_id, spec]))
   const active = evals.filter(({ id }) => {
-    const status = status_by_eval.get(id ?? null)
+    const status = spec_by_eval.get(id ?? null)?.status
     return status === undefined || status === "active"
   })
-  if (active.length === 0) {
-    return "no_active_eval"
+  const [first] = active
+  if (!first) {
+    return { evals: "no_active_eval", needs_judge: null }
   }
-  return active.some(({ current_config_id }) => current_config_id)
-    ? "ready"
-    : "no_judge"
+  if (active.some(({ current_config_id }) => current_config_id)) {
+    return { evals: "ready", needs_judge: null }
+  }
+  return {
+    evals: "no_judge",
+    needs_judge: {
+      eval_id: String(first.id),
+      spec_id: spec_by_eval.get(first.id ?? null)?.id ?? null,
+      template: first.template,
+    },
+  }
 }

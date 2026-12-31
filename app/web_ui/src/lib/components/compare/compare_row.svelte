@@ -9,6 +9,7 @@
   import { eval_add_data_link } from "$lib/utils/eval_add_data"
   import { eval_split } from "$lib/utils/eval_splits"
   import { formatPriority } from "$lib/utils/formatters"
+  import { eval_judges_link } from "$lib/utils/link_builder"
   import { plural } from "$lib/utils/plural"
   import CompareCell from "./compare_cell.svelte"
   import {
@@ -45,11 +46,12 @@
     "flex h-6 w-6 items-center justify-center rounded-full text-gray-500 transition hover:bg-base-300/50 hover:text-base-content"
 
   function open_judges() {
-    const eval_url = `/specs/${project_id}/${task_id}/${row.spec_id ?? "legacy"}/${row.eval_id}`
     goto(
-      evaluator?.template === "rag"
-        ? `${eval_url}/compare_run_configs`
-        : `${eval_url}/eval_configs`,
+      eval_judges_link(project_id, task_id, {
+        eval_id: row.eval_id,
+        spec_id: row.spec_id,
+        template: evaluator?.template,
+      }),
     )
   }
 </script>

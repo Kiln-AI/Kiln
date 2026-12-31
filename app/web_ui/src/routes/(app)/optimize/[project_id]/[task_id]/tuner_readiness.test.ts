@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import type { Eval, Spec, Task } from "$lib/types"
 import { demo_eval } from "$lib/utils/compare/__tests__/comparison_fixtures"
 import { make_agent_config } from "$lib/utils/lineage/__tests__/lineage_fixtures"
-import { tuner_readiness } from "./tuner_readiness"
+import type { EvalJudgesTarget } from "$lib/utils/link_builder"
+import { tuner_readiness, type TunerReadiness } from "./tuner_readiness"
 
 const task = (default_run_config_id: string | null = null) =>
   ({ id: "task1", default_run_config_id }) as Task
@@ -100,6 +101,30 @@ describe("the evals", () => {
     expect(eval_step([unjudged], [spec_of("unjudged", "active")])).toBe(
       "no_judge",
     )
+  })
+
+  it("name the first active one that needs a judge", () => {
+    const needs_judge = (evals: Eval[] | null, specs: Spec[]) =>
+      tuner_readiness(task(), [], evals, specs).needs_judge
+    const rag = { ...eval_with("rag_eval", null), template: "rag" } as Eval
+    const specs = [spec_of("unjudged", "active"), spec_of("rag_eval", "active")]
+
+    expect(needs_judge([unjudged, rag], specs)).toEqual({
+      eval_id: "unjudged",
+      spec_id: "spec_unjudged",
+    })
+    expect(
+      needs_judge([unjudged, rag], [spec_of("unjudged", "archived")]),
+    ).toEqual({ eval_id: "rag_eval", spec_id: null, template: "rag" })
+
+    expect(needs_judge([unjudged, judged], [])).toBeNull()
+    expect(needs_judge([judged], [spec_of("judged", "archived")])).toBeNull()
+    expect(needs_judge(null, specs)).toBeNull()
+  })
+
+  it("always name one when they have no judge", () => {
+    type NoJudge = Extract<TunerReadiness, { evals: "no_judge" }>
+    expectTypeOf<NoJudge["needs_judge"]>().toEqualTypeOf<EvalJudgesTarget>()
   })
 
   it("are missing when the task has none", () => {

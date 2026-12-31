@@ -279,7 +279,7 @@
             Document Extractions
             <InfoTooltip
               no_pad
-              tooltip_text="Extractors generate a text representation of this document which can be indexed, searched and read by language models."
+              tooltip_text="Extractors generate a text representation of this document which can be indexed, searched, and read by language models."
               position="bottom"
             />
           </div>

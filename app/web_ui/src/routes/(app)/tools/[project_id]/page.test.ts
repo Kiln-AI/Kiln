@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/svelte"
 import { readable } from "svelte/store"
 
 const { mock_get, mock_post, mock_show_error, mock_uncache } = vi.hoisted(
@@ -39,7 +45,7 @@ vi.mock("$lib/api_client", () => ({
 
 const Page = (await import("./+page.svelte")).default
 
-const DEMO_TOOLS = "Math Demo Tools"
+const DEMO_TOOLS = "Math Tools Demo"
 const SERVER = {
   id: "ts_1",
   name: "Ticket Server",
@@ -68,6 +74,37 @@ afterEach(() => {
   mock_post.mockReset()
   mock_show_error.mockReset()
   mock_uncache.mockReset()
+})
+
+describe("Tools +page.svelte", () => {
+  it("says None for a server without a description", async () => {
+    respond_with({ servers: [SERVER] })
+    render(Page)
+    const row = await screen.findByRole("button", { name: /Ticket Server/ })
+    expect(
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent?.trim()),
+    ).toEqual(["Ticket Server", "Remote MCP", "None", "Ready"])
+  })
+
+  it("says what tools are for when there are none, with one button", async () => {
+    respond_with({})
+    render(Page)
+    const add_tools = await screen.findByRole("link", { name: "Add Tools" })
+    expect(add_tools.getAttribute("href")).toBe("/tools/proj1/add_tools")
+    expect(screen.queryAllByRole("button")).toEqual([])
+    expect(
+      screen.getByText(
+        "Tools let your agent search, run code, and use other services.",
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        "Add a search tool, a code tool, a sub-agent, or an MCP server.",
+      ),
+    ).toBeTruthy()
+  })
 })
 
 describe("Disable, for the demo tools", () => {

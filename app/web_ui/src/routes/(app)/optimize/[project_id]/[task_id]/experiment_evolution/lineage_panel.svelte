@@ -103,7 +103,10 @@
   <div class="flex items-start gap-3">
     <LineageSwatch status={node.status} glyph={GLYPH.panel} />
     <div class="flex flex-col gap-1 min-w-0 grow">
-      <div class="text-xl font-bold line-clamp-2 break-words" {title}>
+      <div
+        class="text-lg font-medium text-gray-900 line-clamp-2 break-words"
+        {title}
+      >
         {title}
       </div>
       {#if has_relatives}
@@ -151,12 +154,11 @@
                 {@const row = row_named(property.name)}
                 {#if row?.type === "value"}
                   <div class="flex flex-col min-w-0 w-full">
-                    <div class="truncate" title={row.value.text}>
+                    <div class="break-words">
                       <LineageLinkedText value={row.value} />
                     </div>
                     <div
-                      class="truncate text-xs font-light"
-                      title="was {row.previous.text}"
+                      class="break-words text-xs font-light"
                       data-testid="lineage-change-previous"
                     >
                       was <LineageLinkedText value={row.previous} />

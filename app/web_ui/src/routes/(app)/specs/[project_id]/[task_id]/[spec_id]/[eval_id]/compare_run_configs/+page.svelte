@@ -430,7 +430,7 @@
     ) {
       inline_judge_action = {
         handler: handle_set_current_eval_config,
-        label: "Set as default",
+        label: "Set as Default",
       }
     } else {
       inline_judge_action = null
@@ -537,7 +537,7 @@
                 <div class="mt-2">
                   <Warning
                     warning_message={evaluator.template === "rag"
-                      ? "The currently selected judge is not the default. You can change the default with 'Set as default' above."
+                      ? "The currently selected judge is not the default. You can change the default with 'Set as Default' above."
                       : "The currently selected judge is not the default. You can change the default in 'Compare Judges'."}
                     warning_color="warning"
                     inline={true}

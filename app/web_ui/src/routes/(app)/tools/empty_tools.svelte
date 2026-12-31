@@ -15,12 +15,12 @@
     <Intro
       title="Add Tools to Your Project"
       description_paragraphs={[
-        "Tools can provide powerful capabilities to your AI tasks.",
-        "Add code tools, search tools, MCP servers, or Kiln Tasks to give your system new skills.",
+        "Tools let your agent search, run code, and use other services.",
+        "Add a search tool, a code tool, a sub-agent, or an MCP server.",
       ]}
       action_buttons={[
         {
-          label: "Add Tool",
+          label: "Add Tools",
           href: `/tools/${project_id}/add_tools`,
           is_primary: true,
         },

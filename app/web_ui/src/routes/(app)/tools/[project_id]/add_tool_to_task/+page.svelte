@@ -289,7 +289,7 @@
                 />
                 <FormElement
                   inputType="checkbox"
-                  label="Set as task default run config"
+                  label="Set as Task Default Run Config"
                   id="make_default"
                   bind:value={make_default}
                 />

@@ -5,6 +5,7 @@ import {
   CREATE_RUN_CONFIG_HASH,
   create_run_config_dialog_link,
   create_run_config_link,
+  eval_judges_link,
   experiment_lineage_link,
   prompt_link,
   run_config_link,
@@ -15,6 +16,39 @@ import {
   tool_link,
   tool_set_type_label,
 } from "./link_builder"
+
+describe("eval_judges_link", () => {
+  it.each([
+    [
+      "the judges of an eval",
+      "spec_1",
+      null,
+      "/specs/p1/t1/spec_1/eval_1/eval_configs",
+    ],
+    [
+      "one without a spec",
+      null,
+      "toxicity",
+      "/specs/p1/t1/legacy/eval_1/eval_configs",
+    ],
+    [
+      "a RAG eval",
+      "spec_1",
+      "rag",
+      "/specs/p1/t1/spec_1/eval_1/compare_run_configs",
+    ],
+    [
+      "a RAG eval without a spec",
+      null,
+      "rag",
+      "/specs/p1/t1/legacy/eval_1/compare_run_configs",
+    ],
+  ] as const)("opens %s", (_, spec_id, template, link) => {
+    expect(
+      eval_judges_link("p1", "t1", { eval_id: "eval_1", spec_id, template }),
+    ).toBe(link)
+  })
+})
 
 describe("prompt_link", () => {
   const mockProjectId = "test-project"
