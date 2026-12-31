@@ -17,10 +17,11 @@ function parseBool(raw: string | null): boolean | null {
 function readCached(): boolean | null {
   if (!browser) return null
   try {
-    const session = parseBool(sessionStorage.getItem(STORAGE_KEY))
-    if (session !== null) return session
+    // Every tab writes to localStorage, so its answer is the newest.
     const local = parseBool(localStorage.getItem(STORAGE_KEY))
     if (local !== null) return local
+    const session = parseBool(sessionStorage.getItem(STORAGE_KEY))
+    if (session !== null) return session
   } catch {
     // storage unavailable
   }
@@ -38,14 +39,13 @@ function persistToStorage(connected: boolean): void {
   }
 }
 
+/** A check that fails says nothing about the login, so the last answer stands. */
 export async function refreshCopilotConnectionStatus(): Promise<void> {
   try {
-    const connected = await checkKilnCopilotAvailable()
-    kilnCopilotConnected.set(connected)
-    persistToStorage(connected)
+    setCopilotConnected(await checkKilnCopilotAvailable())
   } catch {
-    kilnCopilotConnected.set(false)
-    persistToStorage(false)
+    // Pages wait while there's no answer at all.
+    kilnCopilotConnected.update((last_answer) => last_answer ?? false)
   }
 }
 
