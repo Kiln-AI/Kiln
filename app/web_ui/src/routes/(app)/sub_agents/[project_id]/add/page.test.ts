@@ -3,11 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
 import { get, writable } from "svelte/store"
 
-const { mock_get, mock_goto, mock_post } = vi.hoisted(() => ({
-  mock_get: vi.fn(),
-  mock_goto: vi.fn(),
-  mock_post: vi.fn(),
-}))
+const { mock_capture, mock_get, mock_goto, mock_post, mock_uncache } =
+  vi.hoisted(() => ({
+    mock_capture: vi.fn(),
+    mock_get: vi.fn(),
+    mock_goto: vi.fn(),
+    mock_post: vi.fn(),
+    mock_uncache: vi.fn(),
+  }))
 
 const page = writable({ params: { project_id: "proj1" }, url: new URL("a:b") })
 
@@ -27,12 +30,12 @@ vi.mock("$app/navigation", () => ({
 vi.mock("$lib/agent", () => ({ agentInfo: { set: vi.fn() } }))
 vi.mock("$lib/stores", () => ({
   ui_state: writable({ current_task_id: "task1" }),
-  uncache_available_tools: vi.fn(),
+  uncache_available_tools: mock_uncache,
 }))
 vi.mock("$lib/api_client", () => ({
   client: { GET: mock_get, POST: mock_post },
 }))
-vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }))
+vi.mock("posthog-js", () => ({ default: { capture: mock_capture } }))
 vi.mock(
   "$lib/ui/run_config_component/saved_run_configs_dropdown.svelte",
   async () => ({
@@ -73,6 +76,20 @@ const submit_button = () =>
   screen.getByRole("button", { name: /^Add Sub-Agent/ })
 const submit = () => fireEvent.click(submit_button())
 
+function expect_added_once() {
+  expect(mock_goto.mock.calls).toEqual([["/sub_agents/proj1"]])
+  expect(mock_uncache.mock.calls).toEqual([["proj1"]])
+  expect(mock_capture.mock.calls).toEqual([
+    ["added_kiln_task_tool", { created_run_config_in_page: false }],
+  ])
+}
+
+function expect_nothing_added() {
+  expect(mock_goto).not.toHaveBeenCalled()
+  expect(mock_uncache).not.toHaveBeenCalled()
+  expect(mock_capture).not.toHaveBeenCalled()
+}
+
 describe("Add Sub-Agent +page.svelte", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -87,9 +104,11 @@ describe("Add Sub-Agent +page.svelte", () => {
 
   afterEach(() => {
     cleanup()
+    mock_capture.mockReset()
     mock_get.mockReset()
     mock_goto.mockReset()
     mock_post.mockReset()
+    mock_uncache.mockReset()
     vi.unstubAllGlobals()
   })
 
@@ -145,9 +164,69 @@ describe("Add Sub-Agent +page.svelte", () => {
         },
       },
     ])
-    await vi.waitFor(() =>
-      expect(mock_goto.mock.calls).toEqual([["/sub_agents/proj1"]]),
-    )
+    await vi.waitFor(expect_added_once)
+  })
+
+  it.each([
+    {
+      failure: "the server refuses it",
+      fail_once: () =>
+        mock_post.mockResolvedValueOnce({ error: { message: "Disk full" } }),
+    },
+    {
+      failure: "the server can't be reached",
+      fail_once: () => mock_post.mockRejectedValueOnce(new Error("Disk full")),
+    },
+  ])(
+    "says why and keeps the form filled in when $failure, and can try again",
+    async ({ fail_once }) => {
+      fail_once()
+      await open_page(PREFILLED)
+      await vi.waitFor(() => expect(name_field().value).toBe("reply_checker"))
+      await fireEvent.input(when_to_use_it_field(), {
+        target: { value: "Checks replies and their tone." },
+      })
+
+      await submit()
+      expect(await screen.findByText(/Disk full/)).toBeTruthy()
+      expect_nothing_added()
+      expect(name_field().value).toBe("reply_checker")
+      expect(when_to_use_it_field().value).toBe(
+        "Checks replies and their tone.",
+      )
+      expect(
+        screen.getByRole("button", { name: "Run Config" }).textContent,
+      ).toContain("rc_9")
+
+      await submit()
+      await vi.waitFor(expect_added_once)
+      expect(mock_post).toHaveBeenCalledTimes(2)
+      expect(mock_post.mock.calls[1]).toEqual(mock_post.mock.calls[0])
+      expect(screen.queryByText(/Disk full/)).toBeNull()
+    },
+  )
+
+  it("takes as long a description as the server does, and no longer", async () => {
+    await open_page(PREFILLED)
+    await vi.waitFor(() => expect(name_field().value).toBe("reply_checker"))
+
+    await fireEvent.input(when_to_use_it_field(), {
+      target: { value: "a".repeat(129) },
+    })
+    await submit()
+    expect(
+      await screen.findByText(
+        '"When to Use It" is too long. Max length is 128 characters.',
+      ),
+    ).toBeTruthy()
+    expect(mock_post).not.toHaveBeenCalled()
+
+    await fireEvent.input(when_to_use_it_field(), {
+      target: { value: "a".repeat(128) },
+    })
+    await submit()
+    await vi.waitFor(expect_added_once)
+    expect(mock_post.mock.calls[0][1].body.description).toBe("a".repeat(128))
   })
 
   it("doesn't add one without a description of when to use it", async () => {

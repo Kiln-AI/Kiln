@@ -190,8 +190,8 @@ Title "Sub-Agents", subtitle "Hand off work to a sub-agent with its own context.
 
 - **List:** today's, with **[KNOWN FEATURE CHANGE 9]** a Task column that shows the task's name. The order, the ID under each name, the status and what a click does stay.
 - **Empty list:** the standard empty state. "Split Up Complex Work", "A sub-agent is a task your other tasks can call, with its own model, prompt, tools, and context." and "Hand off parts of a big job to keep each agent focused." Its button "Add Sub-Agent" takes the place of the one in the header, and "Docs & Guide" opens the docs.
-- **Add Sub-Agent:** today's form with the new labels. Its checks, required fields, prefilled values when you clone, and "New Kiln Task" and new run config options stay. **[KNOWN FEATURE CHANGE 14]** The "Add Sub-Agent" button shows once a task is picked. After adding, you land on the list, as today.
-- **One sub-agent:** today's page, titled "Sub-Agent", with the sub-agent's name as the subtitle. Its sections are "Properties", "Task" and "Run Config", and its properties are named as in the form: "Name" and "When to Use It". Clone, Archive and Unarchive stay.
+- **Add Sub-Agent:** today's form with the new labels. Its checks, required fields, prefilled values when you clone, and "New Kiln Task" and new run config options stay. **[KNOWN FEATURE CHANGE 14]** The "Add Sub-Agent" button shows once a task is picked. "When to Use It" has at most 128 characters, the server's limit. After adding, you land on the list, as today. If the server refuses, the form stays, filled in, and says why.
+- **One sub-agent:** today's page, titled "Sub-Agent", with the sub-agent's name as the subtitle. Its sections are "Properties", "Task" and "Run Config", and its properties are named as in the form: "Name" and "When to Use It". Clone, Archive and Unarchive stay. If Archive or Unarchive fails, the page says why.
 - **Tools list:** the row stays, renamed, and opens the Sub-Agents list.
 - **Tool picker:** the group stays, renamed. "Add" opens Add Sub-Agent.
 

@@ -275,7 +275,7 @@
       archive_error = null
       unarchive_error = null
 
-      await client.PATCH(
+      const { error: patch_error } = await client.PATCH(
         "/api/projects/{project_id}/edit_kiln_task_tool/{tool_server_id}",
         {
           params: {
@@ -293,6 +293,9 @@
           },
         },
       )
+      if (patch_error) {
+        throw patch_error
+      }
     } catch (e) {
       if (is_archived) {
         archive_error = createKilnError(e)

@@ -130,6 +130,84 @@ describe("Sub-Agent detail +page.svelte", () => {
     expect(screen.getByRole("button", { name: "Unarchive" })).toBeTruthy()
   })
 
+  describe("Archive and Unarchive", () => {
+    /** The server's answer to the change, and the state that it's in after it. */
+    function change_to(answer: object, is_archived: boolean) {
+      mock_patch.mockImplementation(async () => {
+        respond_with_properties({ is_archived })
+        return answer
+      })
+    }
+    const button = (name: string) =>
+      screen.queryByRole<HTMLButtonElement>("button", { name })
+    const archived_note = () => screen.queryByText(/This sub-agent is archived/)
+
+    it.each([
+      { action: "Archive", is_archived: false, next: "Unarchive" },
+      { action: "Unarchive", is_archived: true, next: "Archive" },
+    ])(
+      "$action changes it, without a warning",
+      async ({ action, is_archived, next }) => {
+        respond_with_properties({ is_archived })
+        render(Page)
+        await screen.findByText("Refund Check")
+        change_to({ data: {} }, !is_archived)
+        await fireEvent.click(button(action)!)
+
+        await vi.waitFor(() => expect(button(next)).toBeTruthy())
+        expect(mock_patch.mock.calls[0][1].body).toEqual({
+          ...properties,
+          is_archived: !is_archived,
+        })
+        expect(archived_note() !== null).toBe(!is_archived)
+        expect(screen.queryByText(/Unexpected error/)).toBeNull()
+      },
+    )
+
+    it.each([
+      { action: "Archive", is_archived: false },
+      { action: "Unarchive", is_archived: true },
+    ])(
+      "$action says so when it fails, shows what the server still has, and can try again",
+      async ({ action, is_archived }) => {
+        respond_with_properties({ is_archived })
+        render(Page)
+        await screen.findByText("Refund Check")
+        change_to({ error: { message: "Disk full" } }, is_archived)
+        await fireEvent.click(button(action)!)
+
+        expect(
+          await screen.findByText("Unexpected error: Disk full"),
+        ).toBeTruthy()
+        await vi.waitFor(() => expect(button(action)?.disabled).toBe(false))
+        expect(archived_note() !== null).toBe(is_archived)
+
+        change_to({ data: {} }, !is_archived)
+        await fireEvent.click(button(action)!)
+        await vi.waitFor(() =>
+          expect(archived_note() !== null).toBe(!is_archived),
+        )
+        expect(screen.queryByText(/Disk full/)).toBeNull()
+      },
+    )
+
+    it("can try Archive again when the refresh after a failure fails too", async () => {
+      render(Page)
+      await screen.findByText("Refund Check")
+      mock_patch.mockRejectedValueOnce(new Error("Connection lost"))
+      respond_with({ error: { message: "Connection lost" } })
+      await fireEvent.click(button("Archive")!)
+      expect(await screen.findByText("Error Loading Sub-Agent")).toBeTruthy()
+      await vi.waitFor(() => expect(button("Archive")?.disabled).toBe(false))
+
+      change_to({ data: {} }, true)
+      await fireEvent.click(button("Archive")!)
+      await vi.waitFor(() => expect(archived_note()).toBeTruthy())
+      expect(screen.queryByText("Error Loading Sub-Agent")).toBeNull()
+      expect(screen.queryByText(/Connection lost/)).toBeNull()
+    })
+  })
+
   it("goes back to the list when it didn't load", async () => {
     respond_with({ error: { message: "No such tool server" } })
     render(Page)

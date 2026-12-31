@@ -14,6 +14,9 @@ const {
   pageValue,
   mockPage,
   mockGet,
+  mockDelete,
+  mockCapture,
+  mockSetCurrentEvalConfig,
   mockCreateEvaluator,
   mockCreateEvalConfig,
 } = vi.hoisted(() => {
@@ -30,6 +33,9 @@ const {
       },
     },
     mockGet: vi.fn(),
+    mockDelete: vi.fn(),
+    mockCapture: vi.fn(),
+    mockSetCurrentEvalConfig: vi.fn(),
     mockCreateEvaluator: vi.fn(),
     mockCreateEvalConfig: vi.fn(),
   }
@@ -43,7 +49,7 @@ vi.mock("$app/navigation", () => ({
 }))
 
 vi.mock("$lib/api_client", () => ({
-  client: { GET: mockGet, POST: vi.fn(), DELETE: vi.fn() },
+  client: { GET: mockGet, POST: vi.fn(), DELETE: mockDelete },
 }))
 
 vi.mock("$lib/stores", () => ({
@@ -51,7 +57,7 @@ vi.mock("$lib/stores", () => ({
 }))
 
 vi.mock("$lib/stores/evals_store", () => ({
-  set_current_eval_config: vi.fn().mockResolvedValue({}),
+  set_current_eval_config: mockSetCurrentEvalConfig,
 }))
 
 vi.mock("$lib/agent", () => ({
@@ -59,7 +65,7 @@ vi.mock("$lib/agent", () => ({
 }))
 
 vi.mock("posthog-js", () => ({
-  default: { capture: vi.fn() },
+  default: { capture: mockCapture },
 }))
 
 vi.mock("$lib/api/v2_eval_api", () => ({
@@ -89,11 +95,14 @@ vi.mock("$lib/components/eval_types/trust_code_dialog.svelte", async () => {
   return { default: Stub.default }
 })
 
+const { goto } = await import("$app/navigation")
 const SpecBuilderPage = (await import("./+page.svelte")).default
 
 beforeEach(() => {
   mockCreateEvaluator.mockResolvedValue({ id: "eval1" })
   mockCreateEvalConfig.mockResolvedValue({ id: "config1" })
+  mockSetCurrentEvalConfig.mockResolvedValue({})
+  mockDelete.mockResolvedValue({})
 })
 
 afterEach(() => {
@@ -132,6 +141,70 @@ describe("spec builder judge-only save", () => {
     expect([project_id, task_id, eval_id]).toEqual(["proj1", "task1", "eval1"])
     expect(request.provenance).toEqual({ origin: "human" })
   })
+})
+
+describe("spec builder when the judge can't be saved", () => {
+  const JUDGELESS_EVAL = "An eval without a judge may be in your list."
+
+  const form_error = () =>
+    screen.queryByTestId("judge-form-save")?.getAttribute("data-error")
+
+  async function save_and_read_error() {
+    await render_page("judge=exact_match")
+    await fireEvent.click(await screen.findByTestId("judge-form-save"))
+    await waitFor(() => expect(form_error()).toBeTruthy())
+    expect(goto).not.toHaveBeenCalled()
+    expect(mockCapture).not.toHaveBeenCalled()
+    return form_error()
+  }
+  const cannot_save = [
+    [
+      "the judge",
+      () => mockCreateEvalConfig.mockRejectedValue({ message: "Disk full" }),
+    ],
+    [
+      "the default judge",
+      () =>
+        mockSetCurrentEvalConfig.mockRejectedValue({ message: "Disk full" }),
+    ],
+  ] as const
+
+  it.each(cannot_save)(
+    "deletes the eval again when %s can't be saved, and says only why",
+    async (_, fail) => {
+      fail()
+      const error = await save_and_read_error()
+      expect(error).toContain("Disk full")
+      expect(error).not.toContain(JUDGELESS_EVAL)
+      expect(mockDelete.mock.calls).toEqual([
+        [
+          "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+          {
+            params: {
+              path: { project_id: "proj1", task_id: "task1", eval_id: "eval1" },
+            },
+          },
+        ],
+      ])
+    },
+  )
+
+  it.each([
+    [
+      "is refused",
+      () => mockDelete.mockResolvedValue({ error: { message: "Locked" } }),
+    ],
+    ["can't be sent", () => mockDelete.mockRejectedValue(new Error("Offline"))],
+  ])(
+    "says that the eval may still be there when the clean-up %s",
+    async (_, fail) => {
+      cannot_save[0][1]()
+      fail()
+      const error = await save_and_read_error()
+      expect(error).toContain("Disk full")
+      expect(error).toContain(JUDGELESS_EVAL)
+    },
+  )
 })
 
 describe("spec builder template name prefill", () => {

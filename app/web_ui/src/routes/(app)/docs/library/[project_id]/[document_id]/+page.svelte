@@ -29,6 +29,7 @@
   let document_loading = true
   let extractions_loading = true
   let folder_loading = false
+  let open_folder_error: KilnError | null = null
   $: loading = document_loading || extractions_loading || folder_loading
   let results: ExtractionSummary[] | null = null
 
@@ -52,6 +53,7 @@
     updated_document = null
     results = null
     error = null
+    open_folder_error = null
     get_document(project_id, document_id)
     get_extractions(project_id, document_id)
   }
@@ -127,6 +129,7 @@
   async function open_enclosing_folder() {
     try {
       folder_loading = true
+      open_folder_error = null
       const { error: open_error } = await client.POST(
         "/api/projects/{project_id}/documents/{document_id}/open_enclosing_folder",
         {
@@ -139,8 +142,10 @@
         },
       )
       if (open_error) {
-        throw createKilnError(open_error)
+        throw open_error
       }
+    } catch (e) {
+      open_folder_error = createKilnError(e)
     } finally {
       folder_loading = false
     }
@@ -258,6 +263,15 @@
       <div class="loading loading-spinner loading-lg"></div>
     </div>
   {:else if document}
+    {#if open_folder_error}
+      <Warning
+        warning_message={open_folder_error.getMessage() ||
+          "Failed to open the document folder"}
+        large_icon={true}
+        warning_color="error"
+        outline={true}
+      />
+    {/if}
     <div class="flex flex-col xl:flex-row gap-8 xl:gap-16">
       {#if results}
         <div class="flex-grow">

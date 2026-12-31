@@ -1,6 +1,7 @@
 <script lang="ts">
   import AppPage from "../../app_page.svelte"
   import { client } from "$lib/api_client"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
   import { onMount } from "svelte"
   import { page } from "$app/stores"
@@ -211,7 +212,6 @@
 
   async function disable_demo_tools() {
     try {
-      demo_tools_enabled = false
       const { error } = await client.POST("/api/demo_tools", {
         params: {
           query: {
@@ -222,10 +222,11 @@
       if (error) {
         throw error
       }
+      demo_tools_enabled = false
       // Delete the project_id from the available_tools, so next load it loads the updated list.
       uncache_available_tools(project_id)
     } catch (error) {
-      console.error(error)
+      show_error_alert("Failed to Disable Demo Tools", error)
     }
   }
 </script>

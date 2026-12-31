@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/svelte"
 import { tick } from "svelte"
 import { get, writable } from "svelte/store"
@@ -28,6 +29,8 @@ const {
   mockGoto,
   mockLoadRunConfigs,
   mockLoadTask,
+  mockPatch,
+  mockShowErrorAlert,
   stores,
 } = vi.hoisted(() => ({
   mockAgentInfo: vi.fn(),
@@ -35,6 +38,8 @@ const {
   mockGoto: vi.fn(),
   mockLoadRunConfigs: vi.fn(),
   mockLoadTask: vi.fn(),
+  mockPatch: vi.fn(),
+  mockShowErrorAlert: vi.fn(),
   // Filled in below: a store can't be created before the imports have run.
   stores: {} as { page: unknown },
 }))
@@ -58,8 +63,11 @@ vi.mock("$app/stores", () => ({
 }))
 vi.mock("$app/navigation", () => ({ goto: mockGoto }))
 vi.mock("$lib/api_client", () => ({
-  client: { GET: mockGet },
+  client: { GET: mockGet, PATCH: mockPatch },
   base_url: "http://localhost",
+}))
+vi.mock("$lib/stores/alert_dialog_store", () => ({
+  show_error_alert: mockShowErrorAlert,
 }))
 vi.mock("$lib/components/compare/compare_metrics_chart.svelte", async () => ({
   default: (
@@ -311,6 +319,94 @@ describe("Run Configs +page.svelte", () => {
       models: RUN_CONFIG_IDS.slice(0, 10).join(","),
     })
   })
+})
+
+describe("the star of a run config", () => {
+  beforeEach(() => {
+    mockLoadTask.mockReset()
+    mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
+    mockGoto.mockReset()
+    mockPatch.mockReset()
+    mockShowErrorAlert.mockReset()
+    set_run_configs(["rc_1", "rc_2"])
+  })
+
+  afterEach(() => {
+    cleanup()
+    run_configs_by_task_composite_id.set({})
+  })
+
+  const star_in = (row_name: string) =>
+    within(screen.getByRole("row", { name: new RegExp(row_name) })).getByRole(
+      "button",
+      { name: /^(Star|Unstar)$/ },
+    )
+  const stars = () =>
+    ["Config rc_1", "Config rc_2"].map((name) =>
+      star_in(name).getAttribute("aria-label"),
+    )
+
+  it("stars and unstars its own run config, and says which it does", async () => {
+    mockPatch.mockResolvedValue({ data: {} })
+    await render_page()
+    expect(stars()).toEqual(["Star", "Star"])
+
+    await fireEvent.click(star_in("Config rc_2"))
+    await waitFor(() => expect(stars()).toEqual(["Star", "Unstar"]))
+    await fireEvent.click(star_in("Config rc_2"))
+    await waitFor(() => expect(stars()).toEqual(["Star", "Star"]))
+
+    expect(
+      mockPatch.mock.calls.map(([, { params, body }]) => [
+        params.path.run_config_id,
+        body,
+      ]),
+    ).toEqual([
+      ["rc_2", { starred: true }],
+      ["rc_2", { starred: false }],
+    ])
+    expect(mockShowErrorAlert).not.toHaveBeenCalled()
+    expect(mockGoto).not.toHaveBeenCalled()
+  })
+
+  const error = { message: "Disk full" }
+  it.each([
+    {
+      failure: "the server refuses",
+      fail_once: () => mockPatch.mockResolvedValueOnce({ error }),
+    },
+    {
+      failure: "the server can't be reached",
+      fail_once: () => mockPatch.mockRejectedValueOnce(error),
+    },
+  ])(
+    "says so and stays as it was when $failure, and can try again",
+    async ({ fail_once }) => {
+      fail_once()
+      await render_page()
+      await fireEvent.click(star_in("Config rc_1"))
+      await waitFor(() =>
+        expect(mockShowErrorAlert.mock.calls).toEqual([
+          ["Failed to Star Run Config", error],
+        ]),
+      )
+      expect(stars()).toEqual(["Star", "Star"])
+
+      mockPatch.mockResolvedValueOnce({ data: {} })
+      await fireEvent.click(star_in("Config rc_1"))
+      await waitFor(() => expect(stars()).toEqual(["Unstar", "Star"]))
+
+      fail_once()
+      await fireEvent.click(star_in("Config rc_1"))
+      await waitFor(() =>
+        expect(mockShowErrorAlert).toHaveBeenLastCalledWith(
+          "Failed to Unstar Run Config",
+          error,
+        ),
+      )
+      expect(stars()).toEqual(["Unstar", "Star"])
+    },
+  )
 })
 
 describe("what Run Configs shows, by how many the task has", () => {

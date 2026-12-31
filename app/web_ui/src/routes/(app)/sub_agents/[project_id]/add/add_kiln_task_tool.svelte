@@ -197,20 +197,26 @@
         return
       }
 
-      await client.POST("/api/projects/{project_id}/kiln_task_tool", {
-        params: {
-          path: {
-            project_id,
+      const { error: post_error } = await client.POST(
+        "/api/projects/{project_id}/kiln_task_tool",
+        {
+          params: {
+            path: {
+              project_id,
+            },
+          },
+          body: {
+            name: name,
+            description: description,
+            task_id: selected_task_id,
+            run_config_id: selected_run_config_id,
+            is_archived: false,
           },
         },
-        body: {
-          name: name,
-          description: description,
-          task_id: selected_task_id,
-          run_config_id: selected_run_config_id,
-          is_archived: false,
-        },
-      })
+      )
+      if (post_error) {
+        throw post_error
+      }
 
       // Delete the project_id from the available_tools, so next load it loads the updated list.
       uncache_available_tools(project_id)
@@ -229,6 +235,9 @@
     }
   }
 
+  // The server's own limit.
+  const MAX_DESCRIPTION_LENGTH = 128
+
   let validate_description: (value: unknown) => string | null = (
     value: unknown,
   ) => {
@@ -237,6 +246,9 @@
     }
     if (value.trim() === "") {
       return "Please describe when to use it."
+    }
+    if (value.length > MAX_DESCRIPTION_LENGTH) {
+      return `"When to Use It" is too long. Max length is ${MAX_DESCRIPTION_LENGTH} characters.`
     }
     return null
   }
@@ -296,6 +308,7 @@
             description="Tells other agents what it does, and when to call it."
             info_description="The model reads this to decide when to call it. For example: 'Researches a topic on the web and returns expert insights.'"
             bind:value={description}
+            max_length={MAX_DESCRIPTION_LENGTH}
             validator={validate_description}
             on:change={clear_error_if_present}
           />

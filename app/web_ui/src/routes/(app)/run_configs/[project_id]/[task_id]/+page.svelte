@@ -340,17 +340,24 @@
     event.stopPropagation()
     if (!config.id) return
     const new_starred = !config.starred
-    const { error: err } = await client.PATCH(
-      "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}",
-      {
-        params: {
-          path: { project_id, task_id, run_config_id: config.id },
+    try {
+      const { error: patch_error } = await client.PATCH(
+        "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}",
+        {
+          params: {
+            path: { project_id, task_id, run_config_id: config.id },
+          },
+          body: { starred: new_starred },
         },
-        body: { starred: new_starred },
-      },
-    )
-    if (err) {
-      console.error("Failed to update starred status:", err)
+      )
+      if (patch_error) {
+        throw patch_error
+      }
+    } catch (e) {
+      show_error_alert(
+        `Failed to ${new_starred ? "Star" : "Unstar"} Run Config`,
+        e,
+      )
       return
     }
     run_configs_by_task_composite_id.update((configs) => {
@@ -579,6 +586,7 @@
                       class="w-5 h-5 inline-block {config.starred
                         ? 'text-secondary'
                         : 'text-base-300 hover:text-base-content/30'}"
+                      aria-label={config.starred ? "Unstar" : "Star"}
                       on:click={(e) => toggle_starred(config, e)}
                     >
                       <StarIcon filled={config.starred} />

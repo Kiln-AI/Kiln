@@ -297,19 +297,13 @@
           )
         }
       } catch (e) {
-        try {
-          await client.DELETE(
-            "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
-            {
-              params: {
-                path: { project_id, task_id, eval_id: evaluator.id },
-              },
-            },
-          )
-        } catch {
-          // Roll-back is best effort; surface the original failure.
+        if (await delete_eval(evaluator.id)) {
+          throw e
         }
-        throw e
+        throw new KilnError(null, [
+          ...createKilnError(e).getErrorMessages(),
+          "An eval without a judge may be in your list.",
+        ])
       }
 
       posthog.capture("create_eval_with_judge", {
@@ -324,6 +318,23 @@
     } finally {
       submitting = false
       saving_spec = false
+    }
+  }
+
+  /** Whether the eval is gone. */
+  async function delete_eval(eval_id: string): Promise<boolean> {
+    try {
+      const { error: delete_error } = await client.DELETE(
+        "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+        {
+          params: {
+            path: { project_id, task_id, eval_id },
+          },
+        },
+      )
+      return !delete_error
+    } catch {
+      return false
     }
   }
 
