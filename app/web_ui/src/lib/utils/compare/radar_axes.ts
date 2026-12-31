@@ -31,8 +31,8 @@ type UsageMetric = (typeof USAGE_METRICS)[number]
 const USAGE_AXES: Partial<
   Record<UsageMetric["key"], { name: string; metric_name: string }>
 > = {
-  mean_cost: { name: "Cost Efficiency", metric_name: "Mean Cost" },
-  mean_total_llm_latency_ms: { name: "Speed", metric_name: "Mean Latency" },
+  mean_cost: { name: "Cost Efficiency", metric_name: "Avg Cost" },
+  mean_total_llm_latency_ms: { name: "Speed", metric_name: "Avg Latency" },
 }
 
 /**

@@ -405,7 +405,7 @@ describe("create_eval_config picker page", () => {
 
   it("renders all eval types as rows in a single list", async () => {
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     expect(rows.length).toBe(ALL_V2_EVAL_TYPES.length)
   })
 
@@ -438,7 +438,7 @@ describe("create_eval_config picker page", () => {
 
   it("recommended item is first and shows the Recommended badge", async () => {
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     const firstRow = rows[0]
     expect(firstRow.textContent).toContain("LLM as Judge")
     expect(firstRow.textContent).toContain("Recommended")
@@ -448,7 +448,7 @@ describe("create_eval_config picker page", () => {
 
   it("recommended item is a clickable button (no Continue button)", async () => {
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     const firstRow = rows[0]
     expect(firstRow.tagName).toBe("BUTTON")
     expect(firstRow.textContent).not.toContain("Continue")
@@ -456,7 +456,7 @@ describe("create_eval_config picker page", () => {
 
   it("every row has a structurally right-aligned chevron (flex-none last child of w-full flex row)", async () => {
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
       const flexRow = row.querySelector(".flex.w-full")
@@ -474,7 +474,7 @@ describe("create_eval_config picker page", () => {
 
   it("navigates to llm_judge on recommended row click", async () => {
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     await fireEvent.click(rows[0])
     await tick()
 
@@ -485,7 +485,7 @@ describe("create_eval_config picker page", () => {
 
   it("navigates to type on list row click", async () => {
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     expect(rows.length).toBe(ALL_V2_EVAL_TYPES.length)
     await fireEvent.click(rows[1])
     await tick()
@@ -509,7 +509,7 @@ describe("create_eval_config picker page", () => {
     })
 
     const { container } = await renderPickerPage()
-    const rows = container.querySelectorAll("button.card")
+    const rows = container.querySelectorAll("button")
     await fireEvent.click(rows[0])
     await tick()
 

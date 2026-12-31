@@ -257,8 +257,8 @@ describe("the average of all evals", () => {
       description:
         "2 evals in this task.\n2 of 3 run configs have run them all.",
       disabled: false,
-      needs_run: "all 2 evals",
-      no_values_text: "No run config has run all 2 evals.",
+      needs_run: "both evals",
+      no_values_text: "No run config has run both evals.",
     })
     expect(metric?.values).toEqual(
       new Map([
@@ -292,6 +292,21 @@ describe("the average of all evals", () => {
       "Avg Score, All Evals",
       "Avg Score, Evals Tagged all_evals",
     ])
+  })
+})
+
+describe("the evals an average needs", () => {
+  it.each([
+    [1, "the eval tagged core", "the task's only eval"],
+    [2, "both evals tagged core", "both evals"],
+    [3, "all 3 evals tagged core", "all 3 evals"],
+  ])("has words for %i", (n_evals, of_tag, of_task) => {
+    const rows = Array.from({ length: n_evals }, (_, i) =>
+      row(`e${i}`, [1, null, null], tagged),
+    )
+    const [all_evals, tag] = metrics_of(rows).by_tag
+    expect(tag.needs_run).toBe(of_tag)
+    expect(all_evals.needs_run).toBe(of_task)
   })
 })
 

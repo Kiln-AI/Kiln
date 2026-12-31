@@ -91,7 +91,12 @@
 </script>
 
 <div class="drawer lg:drawer-open auto-cols-[max-content_minmax(0,1fr)]">
-  <input id="main-drawer" type="checkbox" class="drawer-toggle" />
+  <input
+    id="main-drawer"
+    type="checkbox"
+    class="drawer-toggle"
+    aria-label="Menu"
+  />
   <div class="drawer-content flex flex-col lg:mr-4 min-h-screen">
     <div class="flex-none h-12 lg:h-6">
       <div class="flex flex-row h-full items-center">
@@ -127,7 +132,7 @@
   <!-- daisyUI gives .drawer-side no z-index, so positioned content (step
        markers, the floating chat button) painted over the open mobile drawer -->
   <div class="drawer-side max-lg:z-[60]" role="navigation">
-    <label for="main-drawer" aria-label="close sidebar" class="drawer-overlay"
+    <label for="main-drawer" aria-label="Close Menu" class="drawer-overlay"
     ></label>
 
     {#if showRail}
@@ -146,7 +151,8 @@
             for="main-drawer"
             class="lg:hidden ml-3 text-2xl cursor-pointer ml-4 pt-[5px]"
           >
-            &#x2715;
+            <span aria-hidden="true">&#x2715;</span>
+            <span class="sr-only">Close Menu</span>
           </label>
         </li>
         <div class="mb-2 ml-3 mt-1">
@@ -227,6 +233,7 @@
           <a
             href="/settings"
             class="text-xs {section == Section.Settings ? 'active' : ''}"
+            aria-current={section == Section.Settings ? "page" : undefined}
           >
             <!-- Uploaded to: SVG Repo, www.svgrepo.com, Generator: SVG Repo Mixer Tools. Attribution: https://www.svgrepo.com/svg/524954/settings -->
             <svg

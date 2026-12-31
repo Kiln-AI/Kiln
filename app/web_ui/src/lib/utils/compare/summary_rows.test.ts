@@ -33,7 +33,7 @@ describe("summary_rows", () => {
   })
 
   it("leaves out cost and latency when no candidate has a percentage", () => {
-    const counts = ["Improved Evals", "No Measurable Change Evals"]
+    const counts = ["Improved Evals", "Evals Without Measurable Change"]
     expect(titles_for({})).toEqual(counts)
     expect(titles_for({ base: usage_summary(1, 1) })).toEqual(counts)
     expect(

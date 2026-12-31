@@ -69,6 +69,37 @@ describe("OptionList", () => {
     expect(container.querySelector(".option-icon")).toBeNull()
   })
 
+  it("looks like a card of Manual Tuning, and lifts only when it can be used", () => {
+    const { getByRole } = render(OptionList, {
+      props: {
+        options: [base_options[0], { ...base_options[1], disabled: true }],
+        select_option: () => {},
+      },
+    })
+    const classes = (name: RegExp) => [
+      ...getByRole("button", { name }).classList,
+    ]
+    for (const name of [/Option A/, /Option B/]) {
+      expect(classes(name)).toEqual(
+        expect.arrayContaining(["rounded-lg", "border", "bg-base-100"]),
+      )
+      // A flex button only stretches its content when it's told to: some
+      // versions of Safari don't.
+      expect(classes(name)).toEqual(
+        expect.arrayContaining(["flex", "flex-col", "items-stretch"]),
+      )
+      expect(classes(name)).toContain("focus-visible:ring-2")
+      expect(classes(name).filter((c) => /^(card|shadow)/.test(c))).toEqual([])
+    }
+    const hover = (name: RegExp) =>
+      classes(name).filter((c) => c.startsWith("hover:"))
+    expect(hover(/Option A/)).toEqual([
+      "hover:border-primary/50",
+      "hover:shadow-md",
+    ])
+    expect(hover(/Option B/)).toEqual([])
+  })
+
   it("disables the button for disabled options", () => {
     // The browser blocks clicks on disabled buttons natively, so we assert the
     // disabled attribute rather than click behavior (jsdom still dispatches

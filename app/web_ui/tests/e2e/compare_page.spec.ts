@@ -74,7 +74,9 @@ test("Compare sorts the scores into what improved, regressed and didn't change",
 
   await expect(summaryCell(page, "Improved Evals")).toHaveText("1")
   await expect(summaryCell(page, "Regressed Evals")).toHaveText("1")
-  await expect(summaryCell(page, "No Measurable Change Evals")).toHaveText("1")
+  await expect(summaryCell(page, "Evals Without Measurable Change")).toHaveText(
+    "1",
+  )
   await expect(summaryCell(page, "Avg Cost")).toContainText("-50%")
 
   await expect(section(page, "1 Improved")).toContainText(

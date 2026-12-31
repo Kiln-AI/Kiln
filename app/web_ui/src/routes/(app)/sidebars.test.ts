@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, within } from "@testing-library/svelte"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/svelte"
 import { writable, type Writable } from "svelte/store"
 import { tick } from "svelte"
 import { default_update_state, update_info } from "$lib/utils/update"
@@ -82,6 +88,13 @@ function highlighted_names(sidebar: HTMLElement): string[] {
     .map(name_of)
 }
 
+/** The links that a screen reader calls the current page. */
+function current_names(sidebar: HTMLElement): string[] {
+  return Array.from(
+    sidebar.querySelectorAll<HTMLElement>('[aria-current="page"]'),
+  ).map(name_of)
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No network")))
   update_info.set(default_update_state)
@@ -145,13 +158,15 @@ describe.each(["wide", "narrow"] as const)("the %s sidebar", (sidebar) => {
     ["/generate/p1/t1/synth", "Dataset"],
     ["/settings", "Settings"],
   ])("on %s, highlights only %s", (pathname, label) => {
-    expect(highlighted_names(render_sidebar(sidebar, pathname))).toEqual([
-      label,
-    ])
+    const rendered = render_sidebar(sidebar, pathname)
+    expect(highlighted_names(rendered)).toEqual([label])
+    expect(current_names(rendered)).toEqual([label])
   })
 
   it("highlights nothing on a page without an item", () => {
-    expect(highlighted_names(render_sidebar(sidebar, "/jobs"))).toEqual([])
+    const rendered = render_sidebar(sidebar, "/jobs")
+    expect(highlighted_names(rendered)).toEqual([])
+    expect(current_names(rendered)).toEqual([])
   })
 
   it("links to the current project and task", () => {
@@ -175,6 +190,26 @@ describe("the wide sidebar", () => {
     await tick()
 
     expect(within(rendered).queryByTestId("folded-arrow")).toBeNull()
+  })
+
+  it("opens and closes with controls that say so", async () => {
+    render_sidebar("wide", "/run")
+    const menu = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Menu",
+    })
+    await fireEvent.click(menu)
+    expect(menu.checked).toBe(true)
+
+    const cross = screen.getByText("\u2715")
+    expect(cross.getAttribute("aria-hidden")).toBe("true")
+    const close_menu = screen.getByText("Close Menu")
+    expect(close_menu.closest("label")).toBe(cross.closest("label"))
+    await fireEvent.click(cross)
+    expect(menu.checked).toBe(false)
+
+    await fireEvent.click(menu)
+    await fireEvent.click(screen.getByLabelText("Close Menu"))
+    expect(menu.checked).toBe(false)
   })
 
   it("shows an available update above Jobs", () => {

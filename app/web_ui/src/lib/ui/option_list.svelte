@@ -22,7 +22,9 @@
   {#each options as option}
     <button
       type="button"
-      class="card card-bordered border-base-300 bg-base-100 shadow-md hover:shadow-lg hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200 w-full text-left p-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-md disabled:hover:border-base-300 disabled:hover:shadow-md"
+      class="flex flex-col items-stretch w-full rounded-lg border bg-base-100 p-4 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 {option.disabled
+        ? 'cursor-not-allowed opacity-50'
+        : 'hover:border-primary/50 hover:shadow-md'}"
       on:click={() => select_option(option.id)}
       disabled={option.disabled}
     >

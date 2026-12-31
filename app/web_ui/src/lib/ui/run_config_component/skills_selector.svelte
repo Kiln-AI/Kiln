@@ -24,8 +24,7 @@
   let default_settings: SkillsSelectorSettings = {
     mandatory_skills: null,
     description: undefined,
-    info_description:
-      "Select skills available to the agent. Skills are reusable sub-tasks the agent can delegate to.",
+    info_description: "Reusable instructions, loaded only when needed.",
     hide_info_description: false,
     disabled: false,
     empty_label: "None",

@@ -5,7 +5,7 @@
   export let select_mode: boolean = false
   export let selected_count: number = 0
   export let filter_tags_count: number = 0
-  export let onToggleSelectMode: () => void = () => {}
+  export let onToggleSelectMode: (() => void) | undefined = undefined
   export let onCancelSelection: () => void = () => {}
   export let onShowFilterDialog: () => void = () => {}
   export let onShowArchived: (() => void) | undefined = undefined
@@ -65,7 +65,9 @@
       Cancel Selection
     </button>
   {:else}
-    <button class="btn btn-mid" on:click={onToggleSelectMode}> Select </button>
+    {#if onToggleSelectMode}
+      <button class="btn btn-mid" on:click={onToggleSelectMode}>Select</button>
+    {/if}
     <div class="dropdown dropdown-end">
       <div tabindex="0" role="button" class="btn btn-mid !px-3">
         <img alt="filter" src="/images/filter.svg" class="w-5 h-5" />

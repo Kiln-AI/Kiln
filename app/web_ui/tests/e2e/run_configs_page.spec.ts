@@ -25,7 +25,7 @@ test("Compare Overview on Run Configs opens on the core evals by cost, and keeps
   await expect(page.getByTitle("Avg Cost", { exact: true })).toBeVisible()
   await expect(
     page.getByText(
-      "1 of 4 run configs isn't shown because it hasn't run all 2 evals tagged core.",
+      "1 of 4 run configs isn't shown because it hasn't run both evals tagged core.",
     ),
   ).toBeVisible()
 

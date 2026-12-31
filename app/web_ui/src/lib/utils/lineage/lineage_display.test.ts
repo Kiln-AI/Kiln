@@ -275,8 +275,8 @@ describe("change_rows", () => {
     expect(row).toEqual({
       type: "value",
       kind: "settings",
-      value: { text: "Temperature 0.7 · Thinking High", link: null },
-      previous: { text: "Temperature 1 · Thinking Default", link: null },
+      value: { text: "Temperature 0.7 · Thinking Level High", link: null },
+      previous: { text: "Temperature 1 · Thinking Level Default", link: null },
     })
   })
 
@@ -293,8 +293,8 @@ describe("change_rows", () => {
     )
     expect(row.type === "value" && [row.value.text, row.previous.text]).toEqual(
       [
-        "Top P 0.5 · Output JSON Mode · Input transform Custom Template",
-        "Top P 1 · Output JSON Schema · Input transform None",
+        "Top P 0.5 · Structured Output JSON Mode · Input Transform Custom Template",
+        "Top P 1 · Structured Output JSON Schema · Input Transform None",
       ],
     )
   })

@@ -208,21 +208,25 @@ describe("the summary", () => {
     screen
       .getAllByRole("rowheader")
       .map(text)
-      .filter((title) => / Evals$|^Avg /.test(title))
+      .filter((title) => /^Evals | Evals$|^Avg /.test(title))
 
   it("counts each candidate's own results, also in a mixed row", () => {
     render_table()
     expect(values("Improved Evals")).toEqual(["–", "1", "1"])
     expect(values("Regressed Evals")).toEqual(["–", "1", "0"])
-    expect(values("Not Run Evals")).toEqual(["–", "1", "1"])
-    expect(values("No Measurable Change Evals")).toEqual(["–", "1", "2"])
+    expect(values("Evals Not Run")).toEqual(["–", "1", "1"])
+    expect(values("Evals Without Measurable Change")).toEqual(["–", "1", "2"])
   })
 
   it("has an arrow only for a candidate with changes, and mutes a 0", () => {
     render_table()
     expect(arrows("Improved Evals")).toEqual([null, "better up", "better up"])
     expect(arrows("Regressed Evals")).toEqual([null, "worse down", null])
-    expect(arrows("No Measurable Change Evals")).toEqual([null, null, null])
+    expect(arrows("Evals Without Measurable Change")).toEqual([
+      null,
+      null,
+      null,
+    ])
     expect(
       within(row_named("Regressed Evals")).getByText("0").className,
     ).toContain("text-gray-500")
@@ -232,7 +236,7 @@ describe("the summary", () => {
     render_table({ rows: rows.slice(0, 1) })
     expect(row_titles()).toEqual([
       "Improved Evals",
-      "No Measurable Change Evals",
+      "Evals Without Measurable Change",
     ])
   })
 

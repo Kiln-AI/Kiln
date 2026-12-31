@@ -31,8 +31,12 @@ const COUNTS: readonly {
 }[] = [
   { result: "improved", title: "Improved Evals", change: "better" },
   { result: "regressed", title: "Regressed Evals", change: "worse" },
-  { result: "not_run", title: "Not Run Evals", change: "none" },
-  { result: "no_change", title: "No Measurable Change Evals", change: "none" },
+  { result: "not_run", title: "Evals Not Run", change: "none" },
+  {
+    result: "no_change",
+    title: "Evals Without Measurable Change",
+    change: "none",
+  },
 ]
 
 const USAGE: readonly { key: UsageKey; title: string }[] = [

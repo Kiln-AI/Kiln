@@ -16,6 +16,7 @@
   <a
     href={item.href($ui_state.current_project_id, $ui_state.current_task_id)}
     class="text-xs {active ? 'active' : ''}"
+    aria-current={active ? "page" : undefined}
   >
     <div class="sidebar-icon">
       <svelte:component this={item.icon} {...item.icon_props} />

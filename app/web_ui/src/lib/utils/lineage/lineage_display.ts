@@ -304,9 +304,9 @@ function settings_texts(
 const SETTING_LABELS: Record<SettingField, string> = {
   temperature: "Temperature",
   top_p: "Top P",
-  thinking_level: "Thinking",
-  structured_output_mode: "Output",
-  input_transform: "Input transform",
+  thinking_level: "Thinking Level",
+  structured_output_mode: "Structured Output",
+  input_transform: "Input Transform",
 }
 
 function settings_text(

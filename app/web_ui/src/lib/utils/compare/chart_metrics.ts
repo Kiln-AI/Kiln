@@ -157,6 +157,11 @@ function values_by_id(
 const mean = (values: number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length
 
+/** For two or more. */
+function all_of_the_evals(n_evals: number): string {
+  return n_evals === 2 ? "both evals" : `all ${n_evals} evals`
+}
+
 function all_evals_metric(
   rows: ComparisonRow[],
   run_config_ids: string[],
@@ -168,7 +173,7 @@ function all_evals_metric(
       label: "All Evals",
       evals_text: `${plural(n_evals, "eval")} in this task.`,
       needs_run:
-        n_evals === 1 ? "the task's only eval" : `all ${n_evals} evals`,
+        n_evals === 1 ? "the task's only eval" : all_of_the_evals(n_evals),
     },
     rows,
     run_config_ids,
@@ -189,7 +194,7 @@ function tag_metric(
       needs_run:
         n_evals === 1
           ? `the eval tagged ${tag}`
-          : `all ${n_evals} evals tagged ${tag}`,
+          : `${all_of_the_evals(n_evals)} tagged ${tag}`,
     },
     rows,
     run_config_ids,

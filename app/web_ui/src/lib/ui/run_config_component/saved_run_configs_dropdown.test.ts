@@ -121,12 +121,28 @@ describe("set as task default", () => {
       props: { project_id, current_task: task, selected_run_config_id: "rc_2" },
     })
     await tick()
-    const link = queryByText("Set as task default")
+    const link = queryByText("Set as Task Default")
     expect(link).not.toBeNull()
     await fireEvent.click(link as HTMLElement)
     await tick()
     await tick()
-    expect(queryByText("Set as task default")).toBeNull()
+    expect(queryByText("Set as Task Default")).toBeNull()
+  })
+})
+
+describe("save current options", () => {
+  it("is offered for options that aren't saved yet", async () => {
+    await load_two_saved_configs()
+    const { getByRole } = render(SavedRunConfigsDropdown, {
+      props: {
+        project_id,
+        current_task,
+        auto_select_default: false,
+        selected_run_config_id: "custom",
+      },
+    })
+    await tick()
+    expect(getByRole("button", { name: "Save Current Options" })).toBeTruthy()
   })
 })
 

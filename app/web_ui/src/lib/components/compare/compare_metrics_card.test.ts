@@ -196,7 +196,7 @@ describe("CompareMetricsCard", () => {
     })
     expect(
       screen.getByText(
-        "1 of 3 run configs isn't shown because it hasn't run all 2 evals.",
+        "1 of 3 run configs isn't shown because it hasn't run both evals.",
       ),
     ).toBeTruthy()
   })

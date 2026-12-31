@@ -258,7 +258,7 @@
     run_config_dialog?.show()
   }
 
-  // The dropdown's own save path, so its "Save current options" action and
+  // The dropdown's own save path, so its "Save Current Options" action and
   // Continue below save the same way.
   async function handle_save_new_run_config(): Promise<TaskRunConfig> {
     if (!run_config_component) {

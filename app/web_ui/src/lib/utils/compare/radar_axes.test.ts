@@ -74,11 +74,11 @@ describe("radar_axes", () => {
       },
     })
     expect(cost.values).toEqual({
-      a: { share: 0.9, text: "90.0 (Mean Cost: $0.0100000)" },
-      b: { share: 0.1, text: "10.0 (Mean Cost: $0.0500000)" },
+      a: { share: 0.9, text: "90.0 (Avg Cost: $0.0100000)" },
+      b: { share: 0.1, text: "10.0 (Avg Cost: $0.0500000)" },
       c: { share: null, text: "–" },
     })
-    expect(speed.values.a.text).toContain("Mean Latency: 900ms")
+    expect(speed.values.a.text).toContain("Avg Latency: 900ms")
     expect(speed.values.c).toEqual({ share: null, text: "–" })
   })
 

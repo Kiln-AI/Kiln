@@ -48,7 +48,7 @@ The owner's reviews of the built pages changed more: the sidebar's label "Run Co
 - **Steps:** a 24px circle, a title, one line of text, and a small button on the right when it's missing. Done: green circle with a check. Missing: outlined circle with its number.
 - **Commands:** today's read-only text block, with the blue button to its right. In a very narrow window, that button and "Open Evolution" move under their text.
 - **Manual Tuning:** a grid of today's cards without the gray box behind them, and with their descriptions in the page's normal small text (`text-sm`): four in a row when there's room, then two, then one. Cards in a row have the same height.
-- **One outline for the whole page:** the Manual Tuning cards have the thin border of the Harness Tuner card (`rounded-lg border`) and no shadow, not the look in `card_style.md`. Because they're buttons, their border turns blue and a small shadow shows on hover, and keyboard focus has its own outline.
+- **One outline for the whole page:** the Manual Tuning cards have the thin border of the Harness Tuner card (`rounded-lg border`) and no shadow, the look in `card_style.md`. Because they're buttons, their border turns blue and a small shadow shows on hover, and keyboard focus has its own outline.
 
 ## Sub-Agents
 
@@ -62,7 +62,7 @@ The owner's reviews of the built pages changed more: the sidebar's label "Run Co
 
 `add_tools`
 
-- Two columns of cards on the left, "Kiln Tools" and "Connect a Server", and a 272px bar on the right. The cards are the app's option list, with icons, and each card's text fits on one line.
+- Two columns of cards on the left, "Kiln Tools" and "Connect a Server", and a 272px bar on the right. The cards are the app's option list, with icons, and each card's text fits on one line. The option list has the outline of the Manual Tuning cards, on every screen that uses it.
 - **When it's narrow:** first the bar moves under the cards, then the two columns stack. The core choices always come first.
 - The bar is one bordered list. Each row is a button with a name, who made it, and one line of text.
 

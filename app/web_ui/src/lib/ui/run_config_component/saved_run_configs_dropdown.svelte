@@ -418,14 +418,14 @@
     if (show_save_button) {
       inline_action = {
         handler: handle_save,
-        label: "Save current options",
+        label: "Save Current Options",
         loading: inline_action_loading,
         loading_text: "Saving...",
       }
     } else if (show_set_default_button) {
       inline_action = {
         handler: set_run_config_as_default,
-        label: "Set as task default",
+        label: "Set as Task Default",
         loading: inline_action_loading,
         loading_text: "Saving...",
       }
