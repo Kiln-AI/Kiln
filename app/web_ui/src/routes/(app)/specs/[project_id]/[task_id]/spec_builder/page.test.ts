@@ -41,7 +41,10 @@ const {
   }
 })
 
-vi.mock("$app/stores", () => ({ page: mockPage }))
+vi.mock("$app/stores", async () => ({
+  page: mockPage,
+  navigating: (await import("svelte/store")).readable(null),
+}))
 
 vi.mock("$app/navigation", () => ({
   goto: vi.fn(),
@@ -135,7 +138,10 @@ describe("spec builder judge-only save", () => {
 
     await fireEvent.click(await findByTestId("judge-form-save"))
 
-    await waitFor(() => expect(mockCreateEvalConfig).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(goto).toHaveBeenCalledWith("/specs/proj1/task1/legacy/eval1"),
+    )
+    expect(mockCreateEvalConfig).toHaveBeenCalledTimes(1)
     const [project_id, task_id, eval_id, request] =
       mockCreateEvalConfig.mock.calls[0]
     expect([project_id, task_id, eval_id]).toEqual(["proj1", "task1", "eval1"])

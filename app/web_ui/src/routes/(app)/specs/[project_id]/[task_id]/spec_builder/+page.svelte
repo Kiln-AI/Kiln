@@ -33,6 +33,8 @@
   import CreateSpecJudgeForm from "./create_spec_judge_form.svelte"
   import posthog from "posthog-js"
   import { agentInfo } from "$lib/agent"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
 
   $: project_id = $page.params.project_id!
   $: task_id = $page.params.task_id!
@@ -74,7 +76,6 @@
 
   // Submission state
   let submitting = false
-  let saving_spec = false
   let complete = false
 
   // Get field configs for the current spec_type
@@ -166,12 +167,26 @@
     initialize()
   })
 
+  const left = track_leaving()
+
+  function show_create_error(e: unknown) {
+    error = createKilnError(e)
+    if (left()) show_error_alert("Failed to Create Eval", e)
+  }
+
+  /** Leaves after a save, unless the person already did. The form stops warning
+   * about unsaved changes first. */
+  async function leave_form(path: string) {
+    if (left()) return
+    complete = true
+    await tick()
+    await goto(path)
+  }
+
   // Handler for creating a spec from the template form
   async function handle_create_spec() {
     error = null
     try {
-      saving_spec = true
-
       // Normalize the spec name before saving
       name = normalize_filename_string(name)
 
@@ -216,13 +231,11 @@
         with_copilot: false,
       })
 
-      complete = true
-      goto(`/specs/${project_id}/${task_id}/${spec_id}`)
+      await leave_form(`/specs/${project_id}/${task_id}/${spec_id}`)
     } catch (e) {
-      error = createKilnError(e)
+      show_create_error(e)
     } finally {
       submitting = false
-      saving_spec = false
     }
   }
 
@@ -242,20 +255,25 @@
         return
       }
 
+      // Read before anything is awaited: the form is gone once the person leaves.
+      const judge_properties = judge_form.getJudgeProperties()
+
       // Code judges execute Python locally, so get consent before creating anything.
       if (judge_type && getV2EvalTypeMetadata(judge_type).requiresTrust) {
         const trust = await checkAddCodeTrust(project_id)
         if (!trust.trusted) {
+          if (left()) {
+            throw new KilnError(
+              "You haven't confirmed that you trust the eval code. Create the eval again to confirm it.",
+            )
+          }
           trust_dialog.show()
           return
         }
       }
 
-      // Read the judge's values while its form is still on screen: the saving
-      // spinner replaces it, and a destroyed component can't be read.
-      const judge_properties = judge_form.getJudgeProperties()
-
-      saving_spec = true
+      // Saving after the trust dialog doesn't start at the form's own button.
+      submitting = true
       name = normalize_filename_string(name)
 
       const evaluator = await createEvaluator(project_id, task_id, {
@@ -311,13 +329,11 @@
         judge_type: judge_type ?? undefined,
       })
 
-      complete = true
-      goto(`/specs/${project_id}/${task_id}/legacy/${evaluator.id}`)
+      await leave_form(`/specs/${project_id}/${task_id}/legacy/${evaluator.id}`)
     } catch (e) {
-      error = createKilnError(e)
+      show_create_error(e)
     } finally {
       submitting = false
-      saving_spec = false
     }
   }
 
@@ -345,6 +361,8 @@
       error = createKilnError(e)
       return false
     }
+    // The page asked about unsaved changes before the person left it.
+    if (left()) return true
     await handle_create_eval_with_judge()
     return true
   }
@@ -365,7 +383,7 @@
   ]
 
   // Warn before unload when there are unsaved changes
-  $: warn_before_unload = !complete && !loading
+  $: warn_before_unload = !complete && !loading && !submitting
 </script>
 
 <div class={page_class}>
@@ -376,7 +394,7 @@
     sub_subtitle_link="https://docs.kiln.app/docs/evals-and-specs"
     {breadcrumbs}
   >
-    {#if loading || saving_spec}
+    {#if loading}
       <div class="w-full min-h-[50vh] flex justify-center items-center">
         <div class="loading loading-spinner loading-lg"></div>
       </div>

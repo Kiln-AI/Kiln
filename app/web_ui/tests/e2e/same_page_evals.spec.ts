@@ -75,6 +75,51 @@ async function addEval(
   }
 }
 
+test("Create Eval: a link to another task starts empty, and saves the eval there", async ({
+  page,
+  apiRequest,
+  registeredUser,
+  seededProjectWithTask: {
+    project: { id: projectId },
+  },
+}) => {
+  void registeredUser
+  const api = projectApi(apiRequest, projectId)
+  const { refunds, orders } = await seedTasks(api)
+  const href = (taskId: string) =>
+    `/specs/${projectId}/${taskId}/spec_builder?judge=exact_match`
+  const stored = async (taskId: string) =>
+    (
+      await api.get<{ evals: { name: string }[] }>(`/tasks/${taskId}/evals`)
+    ).evals.map(({ name }) => name)
+  const name = page.getByLabel("Eval Name")
+  const value = page.locator("#exact_match_expected_value")
+  const save = page.getByRole("button", { name: /^Save/ }).last()
+
+  await page.goto(href(refunds))
+  await expect(name).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT })
+  await name.fill("Refund answers")
+  await value.fill("refunded")
+  await followLink(page, href(orders))
+  await expect.soft(name).toHaveValue("")
+  await expect.soft(value).toHaveValue("")
+
+  await name.fill("Order answers")
+  await value.fill("shipped")
+  const accept = await refuse(page, "POST", /\/api\/.*\/create_evaluator$/)
+  await save.click()
+  await expect(failure(page)).toBeVisible()
+  expect([await stored(refunds), await stored(orders)]).toEqual([[], []])
+
+  await accept()
+  await save.click()
+  await page.waitForURL(/\/legacy\/\d+$/)
+  expect([await stored(refunds), await stored(orders)]).toEqual([
+    [],
+    ["Order answers"],
+  ])
+})
+
 test("Eval builder: a link to another task has its own draft", async ({
   page,
   apiRequest,
