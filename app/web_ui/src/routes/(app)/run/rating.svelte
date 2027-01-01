@@ -81,7 +81,7 @@
       Custom type not supported in UI
     </div>
   {:else if type === "pass_fail_critical" || type === "pass_fail"}
-    <div class="flex flex-row gap-1 ml-1">
+    <div class="flex flex-row flex-wrap gap-1 ml-1">
       <button
         class="btn btn-sm btn-outline hover:btn-success {rating === 1
           ? 'btn-secondary'

@@ -5,7 +5,7 @@
     Task,
     Feedback,
     RequirementRating,
-    TaskRequirement,
+    RatingOption,
     Trace,
   } from "$lib/types"
   import { client } from "$lib/api_client"
@@ -74,7 +74,8 @@
 
   type RatingValue = number | null
   let overall_rating: RatingValue = null
-  let requirement_ratings: RatingValue[] = []
+  // By requirement ID: which requirements are shown changes with the run's tags.
+  let requirement_ratings: Record<string, RatingValue> = {}
 
   $: rate_focus = run && overall_rating === null
 
@@ -86,49 +87,26 @@
     }, 50) // Short delay to ensure component is fully mounted
   })
 
-  function load_server_ratings(
-    new_run: TaskRun | null,
-    reqs: TaskRequirement[],
-  ) {
-    // Skip if run or requirements are missing
-    if (!reqs || !new_run) {
-      return
-    }
-    // Fill ratings with nulls
-    requirement_ratings = Array(reqs.length).fill(null)
-    if (!new_run) {
-      return
-    }
-    overall_rating = (new_run.output.rating?.value || null) as RatingValue
-    Object.entries(new_run.output.rating?.requirement_ratings || {}).forEach(
-      ([req_id, rating]) => {
-        let index = reqs.findIndex((req) => req.id === req_id)
-        if (index !== -1) {
-          const task_req = reqs[index]
-          // Only load if the task requirement type matches the rating type. Technically users can switch the rating type, and we don't want to assume a 1 star rating is a "pass"
-          if (task_req.type === rating.type) {
-            requirement_ratings[index] = rating.value
-          }
-        }
-      },
-    )
-  }
+  let loaded_ratings_for_run_id: string | null = null
+  $: if (run?.id) load_ratings(run, task_rating_options?.options ?? [])
 
-  // Seed the ratings from the server run on navigation (new run.id), and once
-  // more when the task's rating options finish loading so requirement_ratings
-  // can be populated - we should not re-load on every Run mutation because if a
-  // PATCH is slow (as is the case for git-sync projects), it would reset the
-  // user's in progress input
-  let seeded_ratings_for_run_id: string | null = null
-  let seeded_ratings_with_options = false
-  $: {
-    const options_loaded = !!task_rating_options
-    const on_new_run = !!run?.id && run.id !== seeded_ratings_for_run_id
-    const options_just_loaded = options_loaded && !seeded_ratings_with_options
-    if (run?.id && (on_new_run || options_just_loaded)) {
-      load_server_ratings(run, rating_requirements)
-      seeded_ratings_for_run_id = run.id
-      seeded_ratings_with_options = options_loaded
+  // Starts over for a new run, and then only adds what's missing. The rest can be
+  // newer than the run: a PATCH can be slow (as is the case for git-sync projects).
+  function load_ratings(run: TaskRun, options: RatingOption[]) {
+    const { id = null, output } = run
+    if (id !== loaded_ratings_for_run_id) {
+      loaded_ratings_for_run_id = id
+      overall_rating = (output.rating?.value || null) as RatingValue
+      requirement_ratings = {}
+    }
+    const stored = output.rating?.requirement_ratings ?? {}
+    // Also for requirements that aren't shown: a tag can bring them in later.
+    for (const { requirement } of options) {
+      if (!requirement.id || requirement.id in requirement_ratings) continue
+      const rating = stored[requirement.id]
+      // Only load if the task requirement type matches the rating type. Technically users can switch the rating type, and we don't want to assume a 1 star rating is a "pass"
+      requirement_ratings[requirement.id] =
+        rating?.type === requirement.type ? rating.value : null
     }
   }
 
@@ -188,21 +166,13 @@
     const req_run_id = run_id
     try {
       let requirement_ratings_obj: Record<string, RequirementRating | null> = {}
-      rating_requirements.forEach((req, index) => {
+      rating_requirements.forEach((req) => {
         if (!req.id) {
           return
         }
-        if (
-          requirement_ratings[index] !== null &&
-          requirement_ratings[index] !== undefined
-        ) {
-          requirement_ratings_obj[req.id] = {
-            value: requirement_ratings[index],
-            type: req.type,
-          }
-        } else {
-          requirement_ratings_obj[req.id] = null
-        }
+        const value = requirement_ratings[req.id] ?? null
+        requirement_ratings_obj[req.id] =
+          value === null ? null : { value, type: req.type }
       })
       let patch_body = {
         output: {
@@ -515,7 +485,7 @@
         </div>
         <div class="flex items-center">
           <Rating
-            bind:rating={requirement_ratings[index]}
+            bind:rating={requirement_ratings[requirement.id ?? ""]}
             type={requirement.type}
             size={6}
             on:rating_changed={save_ratings}
