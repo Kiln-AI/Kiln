@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto, pushState } from "$app/navigation"
+  import { beforeNavigate, goto, pushState } from "$app/navigation"
   import { page } from "$app/stores"
   import AppPage from "../../../../app_page.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
@@ -14,7 +14,7 @@
   import Dialog from "$lib/ui/dialog.svelte"
   import { client } from "$lib/api_client"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import {
     uncache_available_tools,
     available_tools,
@@ -30,6 +30,8 @@
     resolveStep2Code,
   } from "$lib/utils/code_tool_helpers"
   import { run_configs_breadcrumb } from "$lib/utils/link_builder"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -106,16 +108,37 @@
     code !== "" ||
     current_step === "code"
 
+  let created = false
+  // While it's being created, everything has been sent.
+  $: unsaved = has_started && !create_loading && !created
+
   // Page-level beforeunload guard (covers step 2 which has no FormContainer)
   onMount(() => {
     function handle_before_unload(e: BeforeUnloadEvent) {
-      if (has_started) {
+      if (unsaved) {
         e.preventDefault()
       }
     }
     window.addEventListener("beforeunload", handle_before_unload)
     return () =>
       window.removeEventListener("beforeunload", handle_before_unload)
+  })
+
+  const left = track_leaving()
+
+  // Asks in step 2 what FormContainer asks in step 1. A reload has the guard above.
+  beforeNavigate((navigation) => {
+    if (current_step !== "code" || !unsaved) return
+    if (navigation.type === "leave") return
+    if (navigation.to?.url.pathname === navigation.from?.url.pathname) return
+    if (
+      !confirm(
+        "You have unsaved changes which will be lost if you leave.\n\n" +
+          "Press Cancel to stay, OK to leave.",
+      )
+    ) {
+      navigation.cancel()
+    }
   })
 
   function continue_to_code() {
@@ -272,6 +295,11 @@
       }
 
       if (data.not_trusted) {
+        if (left()) {
+          throw new KilnError(
+            "You haven't confirmed that you trust the code. Create the tool again to confirm it.",
+          )
+        }
         create_trust_dialog.show()
         create_loading = false
         return
@@ -283,15 +311,22 @@
       })
 
       uncache_available_tools(project_id)
-      goto(`/tools/${project_id}/code_tools/${data.id}`)
+      // Before leaving, the page has to know that nothing is unsaved.
+      created = true
+      await tick()
+      if (left()) return
+      await goto(`/tools/${project_id}/code_tools/${data.id}`)
     } catch (e) {
       create_error = createKilnError(e)
+      if (left()) show_error_alert("Failed to Create Code Tool", e)
     } finally {
       create_loading = false
     }
   }
 
   function on_create_trust_granted() {
+    // The page asked about unsaved changes before the person left it.
+    if (left()) return
     do_create()
   }
 </script>
@@ -317,7 +352,7 @@
         <FormContainer
           submit_label="Continue"
           on:submit={continue_to_code}
-          warn_before_unload={has_started}
+          warn_before_unload={unsaved}
         >
           <FormElement
             id="name"

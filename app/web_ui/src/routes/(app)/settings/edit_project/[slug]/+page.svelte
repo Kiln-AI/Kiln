@@ -26,7 +26,10 @@
 
     {#if project_id}
       <div class="mt-8">
-        <GitSyncStatus {project_id} />
+        <!-- It loads the project's settings once, when it's mounted. -->
+        {#key project_id}
+          <GitSyncStatus {project_id} />
+        {/key}
       </div>
     {/if}
   </AppPage>

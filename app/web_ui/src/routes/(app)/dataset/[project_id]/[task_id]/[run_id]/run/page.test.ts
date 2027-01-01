@@ -164,6 +164,7 @@ describe("dataset run +page.svelte — fork send lifecycle", () => {
       return 0
     }) as any
     window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+    HTMLDialogElement.prototype.close = vi.fn()
   })
 
   afterEach(() => cleanup())

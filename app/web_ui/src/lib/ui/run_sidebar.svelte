@@ -20,9 +20,11 @@
   } from "$lib/utils/run_subtask_usage"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
   import { formatDate } from "$lib/utils/formatters"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { bounceOut } from "svelte/easing"
   import { fly } from "svelte/transition"
-  import { onMount } from "svelte"
+  import { onDestroy, onMount } from "svelte"
   import TagPicker from "$lib/ui/tag_picker.svelte"
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
@@ -161,6 +163,7 @@
   $: if (run_id) {
     unsaved_tags = null
     tags_error = null
+    save_rating_error = null
   }
 
   async function save_tags(tags: string[]) {
@@ -182,6 +185,7 @@
   }
 
   async function save_ratings() {
+    const req_run_id = run_id
     try {
       let requirement_ratings_obj: Record<string, RequirementRating | null> = {}
       rating_requirements.forEach((req, index) => {
@@ -210,10 +214,12 @@
         },
       }
       const updated = await patch_run(patch_body)
-      save_rating_error = null
       posthog.capture("save_ratings", {})
+      if (req_run_id !== run_id) return
+      save_rating_error = null
       on_run_updated?.(updated)
     } catch (err) {
+      if (req_run_id !== run_id) return
       save_rating_error = createKilnError(err)
     }
   }
@@ -351,6 +357,7 @@
     if (run.id === last_loaded_run_id) return
 
     const request_id = ++feedback_request_id
+    last_loaded_run_id = null
     feedback_loading = true
     feedbacks = []
     try {
@@ -382,9 +389,16 @@
   }
 
   let add_feedback_error: KilnError | null = null
+  // What the Add Feedback dialog was opened for: a new object each time. While it
+  // saves, Back can lead to another run, and the dialog can be opened again.
+  let feedback_for: { run_id: TaskRun["id"] } | null = null
+  onDestroy(() => (feedback_for = null))
+  const left = track_leaving()
 
   async function submit_feedback() {
-    if (!task.id || !run?.id || !new_feedback_text.trim()) return
+    const opened_for = feedback_for
+    const req_run_id = opened_for?.run_id
+    if (!task.id || !req_run_id || !new_feedback_text.trim()) return
     add_feedback_submitting = true
     try {
       const { data, error: fetch_error } = await client.POST(
@@ -394,7 +408,7 @@
             path: {
               project_id,
               task_id: task.id,
-              run_id: run.id,
+              run_id: req_run_id,
             },
           },
           body: {
@@ -404,13 +418,24 @@
         },
       )
       if (fetch_error) throw fetch_error
-      ++feedback_request_id
-      feedbacks = [...feedbacks, data]
+      if (req_run_id === run?.id) {
+        ++feedback_request_id
+        feedbacks = [...feedbacks, data]
+      }
+      if (opened_for !== feedback_for) return
       new_feedback_text = ""
       add_feedback_dialog.close()
       add_feedback_error = null
     } catch (err) {
+      if (opened_for !== feedback_for || left()) {
+        show_error_alert("Failed to Save Feedback", err)
+        return
+      }
       add_feedback_error = createKilnError(err)
+      if (!add_feedback_open) {
+        add_feedback_open = true
+        add_feedback_dialog.show()
+      }
     } finally {
       add_feedback_submitting = false
     }
@@ -520,6 +545,7 @@
         on:click={() => {
           new_feedback_text = ""
           add_feedback_error = null
+          feedback_for = { run_id }
           add_feedback_open = true
           add_feedback_dialog.show()
         }}>Add Feedback</button

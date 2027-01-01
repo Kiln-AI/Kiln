@@ -75,8 +75,10 @@
   }
 
   let dialog: Dialog | null = null
+  let form: HTMLElement
   export function show() {
     dialog?.show()
+    form.querySelector<HTMLElement>("input, textarea")?.focus()
   }
 
   export function close() {
@@ -116,7 +118,7 @@
       />
     </div>
   {/if}
-  <div class="mt-6">
+  <div class="mt-6" bind:this={form}>
     <FormContainer
       submit_label="Save"
       {error}

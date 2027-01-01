@@ -365,11 +365,17 @@
   //                  loading steps (save) don't become Back targets. Both
   //                  arms' generate step holds the interactive plan-approval
   //                  view, so review is PUSHED over it instead.
+  //
+  // Both do nothing once the builder is gone: what it had under way can still
+  // finish, and the current entry then belongs to the page that replaced it.
+  let destroyed = false
   function goto_step(next: BuilderStep) {
+    if (destroyed) return
     current_step = next
     pushState("", { builder_step: next })
   }
   function replace_step(next: BuilderStep) {
+    if (destroyed) return
     current_step = next
     replaceState("", { builder_step: next })
   }
@@ -755,6 +761,7 @@
   })
 
   onDestroy(() => {
+    destroyed = true
     abort_copilot_request()
   })
 

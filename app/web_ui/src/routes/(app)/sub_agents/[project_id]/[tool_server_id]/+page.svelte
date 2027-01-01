@@ -3,7 +3,6 @@
   import PropertyList from "$lib/ui/property_list.svelte"
   import { client } from "$lib/api_client"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
-  import { onMount } from "svelte"
   import { page } from "$app/stores"
   import { goto } from "$app/navigation"
   import type {
@@ -66,14 +65,33 @@
   let task_id_for_run_config: string | null = null
   let input_transform_modal: InputTransformModal | null = null
 
-  onMount(async () => {
-    await fetch_tool_server()
+  $: if (project_id && tool_server_id) {
+    tool_server = null
+    task = null
+    run_config = null
+    task_id_for_run_config = null
+    archive_error = null
+    unarchive_error = null
+    archive_loading = false
+    load_sub_agent(project_id, tool_server_id)
+  }
+
+  /** False for the answers that arrive after a link has led to another sub-agent. */
+  const is_current = (req_project_id: string, req_tool_server_id: string) =>
+    req_project_id === project_id && req_tool_server_id === tool_server_id
+
+  async function load_sub_agent(
+    req_project_id: string,
+    req_tool_server_id: string,
+  ) {
+    await fetch_tool_server(req_project_id, req_tool_server_id)
+    if (!is_current(req_project_id, req_tool_server_id)) return
     await Promise.all([
       load_available_models(),
       load_model_info(),
-      load_available_tools(project_id),
+      load_available_tools(req_project_id),
     ])
-  })
+  }
 
   // Use a separate reactive statement to trigger data loading when tool_server changes
   $: if (tool_server) {
@@ -83,6 +101,8 @@
   async function load_tool_server_data(
     tool_server: ExternalToolServerApiDescription,
   ) {
+    const req_project_id = project_id
+    const req_tool_server_id = tool_server_id
     const properties = tool_server.properties as KilnTaskServerProperties
     const task_id = properties.task_id
 
@@ -90,22 +110,24 @@
       // Load task data
       try {
         const fetched_task = await get_task(task_id)
+        if (!is_current(req_project_id, req_tool_server_id)) return
         task = fetched_task
       } catch (err) {
         console.error("Failed to fetch task:", err)
       }
 
       // Load prompts for the task
-      await load_task_prompts(project_id, task_id)
+      await load_task_prompts(req_project_id, task_id)
 
       // Load run configs and find the specific one
       const run_config_id = properties.run_config_id
       if (run_config_id) {
         try {
-          await load_task_run_configs(project_id, task_id)
+          await load_task_run_configs(req_project_id, task_id)
+          if (!is_current(req_project_id, req_tool_server_id)) return
           const run_configs =
             $run_configs_by_task_composite_id[
-              get_task_composite_id(project_id, task_id)
+              get_task_composite_id(req_project_id, task_id)
             ]
           run_config =
             run_configs?.find((rc) => rc.id === run_config_id) || null
@@ -141,18 +163,13 @@
     return task_response
   }
 
-  async function fetch_tool_server() {
+  async function fetch_tool_server(
+    req_project_id: string,
+    req_tool_server_id: string,
+  ) {
     try {
       loading = true
       loading_error = null
-
-      if (!project_id) {
-        throw new Error("No project ID provided")
-      }
-
-      if (!tool_server_id) {
-        throw new Error("No tool server ID provided")
-      }
 
       // Fetch the specific tool by ID
       const { data, error } = await client.GET(
@@ -160,12 +177,13 @@
         {
           params: {
             path: {
-              project_id,
-              tool_server_id,
+              project_id: req_project_id,
+              tool_server_id: req_tool_server_id,
             },
           },
         },
       )
+      if (!is_current(req_project_id, req_tool_server_id)) return
 
       if (error) {
         throw error
@@ -173,9 +191,10 @@
 
       tool_server = data as ExternalToolServerApiDescription
     } catch (err) {
+      if (!is_current(req_project_id, req_tool_server_id)) return
       loading_error = createKilnError(err)
     } finally {
-      loading = false
+      if (is_current(req_project_id, req_tool_server_id)) loading = false
     }
   }
 
@@ -268,6 +287,8 @@
       return
     }
 
+    const req_project_id = project_id
+    const req_tool_server_id = tool_server_id
     const properties = tool_server.properties as KilnTaskServerProperties
 
     try {
@@ -297,6 +318,7 @@
         throw patch_error
       }
     } catch (e) {
+      if (!is_current(req_project_id, req_tool_server_id)) return
       if (is_archived) {
         archive_error = createKilnError(e)
       } else {
@@ -305,12 +327,15 @@
     } finally {
       try {
         await Promise.all([
-          fetch_tool_server(),
+          is_current(req_project_id, req_tool_server_id) &&
+            fetch_tool_server(req_project_id, req_tool_server_id),
           // Re-load available tools to make sure archived tools aren't shown
-          load_available_tools(project_id, true),
+          load_available_tools(req_project_id, true),
         ])
       } finally {
-        archive_loading = false
+        if (is_current(req_project_id, req_tool_server_id)) {
+          archive_loading = false
+        }
       }
     }
   }

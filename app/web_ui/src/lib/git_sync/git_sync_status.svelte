@@ -144,16 +144,13 @@
     }
   }
 
+  // The dialog shows the error, and stays open.
   async function disable_sync(): Promise<boolean> {
     try {
       removing = true
-      error = null
       await deleteConfig(project_id)
       config = null
       return true
-    } catch (e) {
-      error = createKilnError(e)
-      return false
     } finally {
       removing = false
     }

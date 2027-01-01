@@ -66,7 +66,7 @@
           name="rating-{id}"
           class="mask mask-star-2 w-{size} h-{size} allow-keyboard-nav"
           checked={visual_rating === r}
-          on:mouseover={() => (hover_rating = r)}
+          on:mousemove={() => (hover_rating = r)}
           on:focus={() => (hover_rating = r)}
           on:mouseleave={() => (hover_rating = null)}
           on:blur={() => (hover_rating = null)}

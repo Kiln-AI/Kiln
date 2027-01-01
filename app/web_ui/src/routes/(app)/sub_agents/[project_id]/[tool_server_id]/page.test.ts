@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
-import { readable } from "svelte/store"
+import { readable, writable } from "svelte/store"
 
 const { mock_get, mock_goto, mock_patch } = vi.hoisted(() => ({
   mock_get: vi.fn(),
@@ -9,17 +9,16 @@ const { mock_get, mock_goto, mock_patch } = vi.hoisted(() => ({
   mock_patch: vi.fn(),
 }))
 
-// The page loads its data from onMount.
-vi.mock("svelte", async (importOriginal) =>
-  (await import("$lib/test_support/browser_svelte")).browser_svelte(
-    importOriginal,
-  ),
-)
+const page_params = (tool_server_id: string) => ({
+  params: { project_id: "proj1", tool_server_id },
+  url: new URL(`http://localhost/sub_agents/proj1/${tool_server_id}`),
+})
+const page_store = writable(page_params("ts_1"))
 vi.mock("$app/stores", () => ({
-  page: readable({
-    params: { project_id: "proj1", tool_server_id: "ts_1" },
-    url: new URL("http://localhost/sub_agents/proj1/ts_1"),
-  }),
+  page: {
+    subscribe: (...args: Parameters<typeof page_store.subscribe>) =>
+      page_store.subscribe(...args),
+  },
 }))
 vi.mock("$app/navigation", () => ({ goto: mock_goto }))
 vi.mock("$lib/agent", () => ({ agentInfo: { set: vi.fn() } }))
@@ -80,7 +79,10 @@ const respond_with_properties = (changed: Partial<typeof properties> = {}) =>
   })
 
 describe("Sub-Agent detail +page.svelte", () => {
-  beforeEach(() => respond_with_properties())
+  beforeEach(() => {
+    page_store.set(page_params("ts_1"))
+    respond_with_properties()
+  })
 
   afterEach(() => {
     cleanup()
@@ -232,6 +234,120 @@ describe("Sub-Agent detail +page.svelte", () => {
       render(Page)
       expect(await screen.findByText("Error Loading Sub-Agent")).toBeTruthy()
       expect(buttons()).toEqual([])
+    })
+  })
+
+  describe("a link to another sub-agent", () => {
+    type Answer = { data?: object; error?: object }
+    /** Holds every answer about a sub-agent or its task until it's given. */
+    function hold_answers() {
+      const held: Record<string, (answer: Answer) => void> = {}
+      mock_get.mockImplementation(
+        (
+          path: string,
+          { params }: { params: { path: Record<string, string> } },
+        ) => {
+          const id = params.path.tool_server_id ?? params.path.task_id
+          if (!id || path.endsWith("/run_configs")) return { data: [] }
+          return new Promise((resolve) => (held[id] = resolve))
+        },
+      )
+      return async (id: string, answer: Answer) => {
+        await vi.waitFor(() => expect(held[id]).toBeTruthy())
+        held[id](answer)
+        await new Promise((resolve) => setTimeout(resolve))
+      }
+    }
+    const sub_agent = (id: string) => ({
+      data: {
+        id,
+        type: "kiln_task",
+        name: `name_${id}`,
+        properties: {
+          ...properties,
+          name: `name_${id}`,
+          task_id: `task_${id}`,
+        },
+      },
+    })
+    const task_of = (id: string) => ({
+      data: { id: `task_${id}`, name: `Task of ${id}` },
+    })
+    const names = () =>
+      ["ts_1", "ts_2"].filter(
+        (id) =>
+          screen.queryAllByText(`name_${id}`).length > 0 ||
+          screen.queryByText(`Task of ${id}`),
+      )
+    const has_buttons = () =>
+      screen.queryAllByRole("button", { name: /Clone|rchive/ }).length > 0
+
+    it("leaves nothing of the first one while it loads", async () => {
+      const answer = hold_answers()
+      render(Page)
+      await answer("ts_1", sub_agent("ts_1"))
+      await answer("task_ts_1", task_of("ts_1"))
+      expect(names()).toEqual(["ts_1"])
+
+      page_store.set(page_params("ts_2"))
+      await vi.waitFor(() => expect(names()).toEqual([]))
+      expect(has_buttons()).toBe(false)
+
+      await answer("ts_2", sub_agent("ts_2"))
+      await answer("task_ts_2", task_of("ts_2"))
+      expect(names()).toEqual(["ts_2"])
+      expect(has_buttons()).toBe(true)
+    })
+
+    it.each<{ what: string; late: string; answer_late: Answer }>([
+      {
+        what: "the first one",
+        late: "ts_1",
+        answer_late: sub_agent("ts_1"),
+      },
+      {
+        what: "the first one's error",
+        late: "ts_1",
+        answer_late: { error: { message: "Gone" } },
+      },
+      {
+        what: "the first one's task",
+        late: "task_ts_1",
+        answer_late: task_of("ts_1"),
+      },
+    ])("ignores a late answer: $what", async ({ late, answer_late }) => {
+      const answer = hold_answers()
+      render(Page)
+      if (late !== "ts_1") await answer("ts_1", sub_agent("ts_1"))
+      page_store.set(page_params("ts_2"))
+      await answer("ts_2", sub_agent("ts_2"))
+
+      await answer(late, answer_late)
+      expect(names()).toEqual(["ts_2"])
+      expect(screen.queryByText(/Gone/)).toBeNull()
+      expect(has_buttons()).toBe(true)
+    })
+
+    it("doesn't take over the first one's failed change", async () => {
+      const answer = hold_answers()
+      let refuse = (_: Answer) => {}
+      mock_patch.mockReturnValue(new Promise((resolve) => (refuse = resolve)))
+      render(Page)
+      await answer("ts_1", sub_agent("ts_1"))
+      await fireEvent.click(screen.getByRole("button", { name: "Archive" }))
+      page_store.set(page_params("ts_2"))
+      await answer("ts_2", sub_agent("ts_2"))
+      const requests = mock_get.mock.calls.length
+
+      refuse({ error: { message: "Disk full" } })
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(screen.queryByText(/Disk full/)).toBeNull()
+      expect(names()).toEqual(["ts_2"])
+      expect(mock_get.mock.calls.length).toBe(requests)
+      const archive = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Archive",
+      })
+      expect(archive.disabled).toBe(false)
     })
   })
 

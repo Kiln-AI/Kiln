@@ -121,14 +121,21 @@
     }
   }
 
+  // A closed dialog stays in the page, so its form is still there.
+  function in_closed_dialog(form: HTMLElement | null) {
+    return form?.closest("dialog")?.open === false
+  }
+
   onMount(() => {
     // focus first form element
     const form = document.getElementById(id)
     if (form && focus_on_mount) {
-      const firstInput = form.querySelector("input, textarea, select")
-      if (firstInput && firstInput instanceof HTMLElement) {
-        firstInput.focus()
-      }
+      const inputs = form.querySelectorAll<HTMLElement>(
+        "input, textarea, select",
+      )
+      Array.from(inputs)
+        .find((input) => !in_closed_dialog(input))
+        ?.focus()
     }
 
     // Prevent losing data on refresh/navigation, without confirmation
@@ -171,8 +178,14 @@
     }
     // Command+Enter (Mac) or Ctrl+Enter (Windows/Linux)
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      const form = document.getElementById(id)
+      const behind_dialog =
+        !form?.closest("dialog") && document.querySelector("dialog[open]")
+      if (in_closed_dialog(form) || behind_dialog) {
+        return
+      }
       event.preventDefault()
-      if (!submitting) {
+      if (!submitting && !submit_disabled && !event.repeat) {
         validate_and_submit()
       }
     }

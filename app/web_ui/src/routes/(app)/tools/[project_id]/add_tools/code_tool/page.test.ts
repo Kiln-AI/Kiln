@@ -40,7 +40,10 @@ const { mockPageStore, mockGoto, mockPushState, setInitialState, mockPost } =
     return { mockPageStore, mockGoto, mockPushState, setInitialState, mockPost }
   })
 
-vi.mock("$app/stores", () => ({ page: mockPageStore }))
+vi.mock("$app/stores", async () => {
+  const { readable } = await import("svelte/store")
+  return { page: mockPageStore, navigating: readable(null) }
+})
 vi.mock("$app/navigation", () => ({
   goto: mockGoto,
   pushState: mockPushState,

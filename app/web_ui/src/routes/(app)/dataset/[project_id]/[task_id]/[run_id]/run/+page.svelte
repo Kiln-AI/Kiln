@@ -59,6 +59,7 @@
   import { isKilnAgentRunConfig, type TaskRunConfig } from "$lib/types"
   import Warning from "$lib/ui/warning.svelte"
   import RunSidebar from "$lib/ui/run_sidebar.svelte"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { FORK_DISABLED_WITH_OPENENV } from "$lib/utils/openenv"
   import { load_conversation_openenv_session } from "$lib/api/openenv_server_api"
   import {
@@ -444,6 +445,10 @@
     req_task_id: string,
     req_run_id: string,
   ) {
+    load_error = null
+    if (!run) loading = true
+    // It asks about the run before, and would delete this one.
+    delete_dialog?.close()
     try {
       const { data, error } = await client.GET(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
@@ -496,8 +501,8 @@
   let delete_dialog: DeleteDialog | null = null
   let deleted: Record<string, boolean> = {}
   $: delete_url = `/api/projects/${project_id}/tasks/${task_id}/runs/${run_id}`
-  function after_delete() {
-    deleted[run_id] = true
+  function after_delete(deleted_url: string) {
+    deleted[deleted_url] = true
   }
 
   function next_run() {
@@ -901,11 +906,15 @@
         handler: new_chat,
       })
     }
-    if (!deleted[run_id]) {
+    // Delete goes to the run in the address. After a link to another run, the
+    // first one stays on the page until that one has loaded.
+    const awaiting_run = !!run && run.id !== run_id
+    if (!deleted[delete_url] && !(awaiting_run && load_error)) {
       buttons.push({
         icon: "/images/delete.svg",
         handler: () => delete_dialog?.show(),
         shortcut: isMacOS() ? "Backspace" : "Delete",
+        loading: awaiting_run,
       })
     }
     if (list_page.length > 1) {
@@ -965,7 +974,7 @@
 <div class="max-w-[1400px]">
   <AppPage
     title="Dataset Run"
-    subtitle={run?.id ? `Run ID: ${run.id}` : undefined}
+    subtitle={`Run ID: ${run_id}`}
     action_buttons={buttons}
     breadcrumbs={get_breadcrumbs()}
     no_y_padding={is_multiturn}
@@ -974,7 +983,7 @@
       <div class="w-full min-h-[50vh] flex justify-center items-center">
         <div class="loading loading-spinner loading-lg"></div>
       </div>
-    {:else if deleted[run_id] === true}
+    {:else if deleted[delete_url]}
       <div class="badge badge-error badge-lg p-4">Run Deleted</div>
     {:else if load_error}
       <div class="text-error">{load_error.getMessage()}</div>
@@ -1140,7 +1149,9 @@
                   {project_id}
                   {task}
                   {run}
-                  on_run_updated={(updated) => (run = updated)}
+                  on_run_updated={(updated) => {
+                    if (updated.id === run_id) run = updated
+                  }}
                 />
               </div>
             </div>
@@ -1166,7 +1177,9 @@
               </button>
             </div>
           </div>
-          <Run initial_run={run} {task} {project_id} />
+          {#key run.id}
+            <Run initial_run={run} {task} {project_id} />
+          {/key}
         </div>
       {/if}
     {:else}
@@ -1180,6 +1193,7 @@
   bind:this={delete_dialog}
   {delete_url}
   {after_delete}
+  on_unseen_error={(e) => show_error_alert("Failed to Delete Run", e)}
 />
 
 <Dialog bind:this={raw_data_dialog} title="Raw Data" width="wide">

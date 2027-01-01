@@ -9,7 +9,7 @@
   import { client } from "$lib/api_client"
   import { page } from "$app/stores"
   import { goto } from "$app/navigation"
-  import { onMount } from "svelte"
+  import { onDestroy, onMount } from "svelte"
   import RefiningAnimation from "$lib/ui/animations/refining_animation.svelte"
   import { agentInfo } from "$lib/agent"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
@@ -78,12 +78,19 @@
     }
   }
 
+  // A draft that arrives after a link has led elsewhere must not take the
+  // person away from there. The job's record stays, so the setup page fetches
+  // the draft again.
+  let left = false
+  onDestroy(() => (left = true))
+
   async function handle_success() {
     try {
       const { data, error: api_error } = await client.GET(
         "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/{job_id}/result",
         { params: { path: { project_id, task_id, job_id } } },
       )
+      if (left) return
       if (api_error) throw api_error
       if (!data?.draft_guide)
         throw new KilnError("No draft guide returned", null)

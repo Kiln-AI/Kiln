@@ -29,6 +29,8 @@
   import { derived } from "svelte/store"
   import { env } from "$env/dynamic/public"
 
+  export let data: { page_key: string } | undefined = undefined
+
   // Feature flag: the background Jobs UI (sidebar entry + dialog) only renders
   // when PUBLIC_ENABLE_JOBS is explicitly "true". See .env.example.
   const jobs_enabled = env.PUBLIC_ENABLE_JOBS === "true"
@@ -124,7 +126,11 @@
           ? ''
           : 'pb-8'}"
       >
-        <slot />
+        <!-- Not from $page: it changes after the page below has, which would then
+             be mounted twice. -->
+        {#key data?.page_key}
+          <slot />
+        {/key}
       </div>
       <ChatBar {section} />
     </div>
