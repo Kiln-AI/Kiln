@@ -17,6 +17,7 @@
   import RunOptionsTiles from "./run_options_tiles.svelte"
   import GenerationSettingsTrigger from "./generation_settings_trigger.svelte"
   import { formatDate } from "$lib/utils/formatters"
+  import { track_leaving } from "$lib/utils/leaving"
   import PropertyList from "$lib/ui/property_list.svelte"
   import type { UiProperty } from "$lib/ui/property_list"
   import OptionList from "$lib/ui/option_list.svelte"
@@ -87,8 +88,14 @@
   // (we keep the dialog itself inside this component since it shares all the
   // refine-flow state).
   export function open_edit_dialog() {
+    // It still has the text that's being saved.
+    if (awaiting_save) {
+      edit_dialog?.show()
+      return
+    }
     editing_guide = guide
     edit_submit_error = null
+    save_error = null
     // Reset verifying — the happy path destroys this component on the
     // post-Verify goto, but if a prior Verify attempt didn't navigate
     // (parent's goto failed, beforeNavigate cancelled, etc.) the flag
@@ -146,15 +153,30 @@
     return true
   }
 
+  const left = track_leaving()
+
   // On edit-dialog close (X, Escape, or after submit): discard any unsaved
-  // edits — without this a stale buffer keeps editing_has_changes true and
-  // trips warn_before_unload on a later navigation instead of at close time —
-  // and close the chooser underneath so we land back on the page, not the
-  // chooser.
+  // edits, once the person agrees — without this a stale buffer keeps
+  // editing_has_changes true and trips warn_before_unload on a later navigation
+  // instead of at close time — and close the chooser underneath so we land back
+  // on the page, not the chooser.
   function handle_edit_dialog_close() {
+    if (editing_has_changes && !verifying && !awaiting_save && !left()) {
+      if (
+        !confirm(
+          "You have unsaved changes which will be lost if you leave.\n\n" +
+            "Press Cancel to stay, OK to leave.",
+        )
+      ) {
+        edit_dialog?.show()
+        return
+      }
+    }
+    edit_chooser_dialog?.close()
+    // The save can still fail, and then the dialog opens again with the text.
+    if (awaiting_save) return
     editing_guide = guide
     edit_submit_error = null
-    edit_chooser_dialog?.close()
   }
 
   // Pulls run options from the parent's RunOptionsTiles + validates them. Used
@@ -241,7 +263,8 @@
   // save_error inline and can retry.
   $: if (awaiting_save && !save_submitting) {
     awaiting_save = false
-    if (!save_error) edit_dialog?.close()
+    if (save_error) edit_dialog?.show()
+    else edit_dialog?.close()
   }
 
   function handle_save_without_verifying() {
@@ -254,6 +277,9 @@
       )
       return
     }
+    // The parent's own update comes too late: until then, this save would look
+    // finished, and close the dialog.
+    save_submitting = true
     awaiting_save = true
     dispatch("save", { guide: editing_guide })
   }
@@ -339,11 +365,11 @@
 >
   <FormContainer
     submit_label="Verify Changes"
-    submit_disabled={verify_disabled}
+    submit_disabled={verify_disabled || save_submitting}
     on:submit={handle_edit_submit}
     bind:error={edit_submit_error}
     compact_button={true}
-    warn_before_unload={editing_has_changes && !verifying}
+    warn_before_unload={editing_has_changes && !verifying && !awaiting_save}
   >
     <div>
       <div class="flex flex-row items-center pb-[4px]">
@@ -352,6 +378,7 @@
           <button
             type="button"
             class="link ml-4 text-xs text-gray-500 hover:text-gray-700"
+            disabled={save_submitting}
             on:click|stopPropagation={() => (editing_guide = guide)}
           >
             Reset
@@ -364,6 +391,7 @@
         id="edit_guide_text"
         inputType="textarea"
         height="xl"
+        disabled={save_submitting}
         bind:value={editing_guide}
       />
     </div>

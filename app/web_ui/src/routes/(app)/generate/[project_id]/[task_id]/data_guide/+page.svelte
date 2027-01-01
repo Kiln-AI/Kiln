@@ -25,6 +25,8 @@
     read_data_guide_caller,
     with_data_guide_caller,
   } from "$lib/utils/data_guide_return"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
 
   type ViewState = "loading" | "saved"
 
@@ -139,6 +141,8 @@
     )
   }
 
+  const left = track_leaving()
+
   async function handle_save_with_guide(event: CustomEvent<{ guide: string }>) {
     save_error = null
     save_submitting = true
@@ -165,7 +169,8 @@
         refine_iterations: 0,
       })
     } catch (e) {
-      save_error = createKilnError(e)
+      if (left()) show_error_alert("Failed to Save Data Guide", e)
+      else save_error = createKilnError(e)
     } finally {
       save_submitting = false
     }
