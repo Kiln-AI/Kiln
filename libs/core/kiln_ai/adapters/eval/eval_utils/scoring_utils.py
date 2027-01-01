@@ -4,6 +4,7 @@ These can be used by both legacy GEval and V2 adapters.
 """
 
 import math
+import re
 from typing import Callable, Dict, List, Tuple
 
 from kiln_ai.adapters.model_adapters.base_adapter import RunOutput
@@ -61,23 +62,21 @@ def raw_output_from_logprobs(run_output: RunOutput) -> str:
 
 
 def metric_offsets(raw_output: str, metrics: List[str]) -> Dict[str, int]:
-    """Find the character offset of each quoted metric name in raw JSON output.
+    """Find the character offset of each metric's key in raw JSON output.
 
-    For example, for ``{"overall_rating": 1}`` the offset of ``overall_rating``
-    is 1 (the position of the opening quote).
+    Only the quoted metric name followed by a colon counts as a key, so a rating
+    value that equals the metric name is not counted. For example, for
+    ``{"overall_rating": 1}`` the offset of ``overall_rating`` is 1 (the position
+    of the opening quote).
     """
     offsets: Dict[str, int] = {}
     for m in metrics:
-        metric_name = f'"{m}"'
-        count = raw_output.count(metric_name)
-        if count != 1:
+        matches = list(re.finditer(rf'"{re.escape(m)}"\s*:', raw_output))
+        if len(matches) != 1:
             raise ValueError(
-                f"Metric {m} should appear exactly once in the output. Found {count} times"
+                f"Metric {m} should appear exactly once in the output. Found {len(matches)} times"
             )
-        offset = raw_output.find(metric_name)
-        if offset == -1:
-            raise ValueError(f"Metric {m} not found in raw output")
-        offsets[m] = offset
+        offsets[m] = matches[0].start()
     return offsets
 
 
@@ -88,7 +87,7 @@ def token_search_range(
 
     Start after the target metric's key and stop before the next metric's key.
     """
-    start_offset = offsets[metric] + len(metric)
+    start_offset = offsets[metric] + len(f'"{metric}"')
 
     end_offset = len(raw_output)
     for v in list(offsets.values()):

@@ -119,14 +119,14 @@ class TestTokenSearchRange:
         raw = '{"quality": 3}'
         offsets = {"quality": 1}
         start, end = token_search_range(raw, "quality", offsets)
-        assert start == 1 + len("quality")
+        assert start == 1 + len('"quality"')
         assert end == len(raw)
 
     def test_multiple_metrics_bounded(self):
         raw = '{"quality": 3, "relevance": 5}'
         offs = metric_offsets(raw, ["quality", "relevance"])
         start, end = token_search_range(raw, "quality", offs)
-        assert start == offs["quality"] + len("quality")
+        assert start == offs["quality"] + len('"quality"')
         assert end == offs["relevance"]
 
 
@@ -224,6 +224,34 @@ class TestGEvalSingleMetric:
         offs = metric_offsets(raw, ["quality"])
         score = g_eval_single_metric(run_output, "quality", offs, raw)
         assert score is None
+
+    @pytest.mark.parametrize(
+        ("metric", "tokens", "expected"),
+        [
+            ("rule_1", ['{"', "rule", "_", "1", '":"', "fail", '"}'], 0.0),
+            ("rule_1", ['{"', "rule", "_", "1", '":', "5", "}"], 5.0),
+            ("step_4", ['{"', "step", "_", "4", '":"', "fail", '"}'], 0.0),
+        ],
+    )
+    def test_score_name_ending_in_digit_is_not_the_score(
+        self, metric, tokens, expected
+    ):
+        run_output = self._make_run_output(tokens)
+        raw = "".join(tokens)
+        offs = metric_offsets(raw, [metric])
+        assert g_eval_single_metric(run_output, metric, offs, raw) == pytest.approx(
+            expected
+        )
+
+    @pytest.mark.parametrize(("rating", "expected"), [("pass", 1.0), ("fail", 0.0)])
+    def test_score_name_equal_to_rating(self, rating, expected):
+        tokens = ['{"', "pass", '":"', rating, '"}']
+        run_output = self._make_run_output(tokens)
+        raw = "".join(tokens)
+        offs = metric_offsets(raw, ["pass"])
+        assert g_eval_single_metric(run_output, "pass", offs, raw) == pytest.approx(
+            expected
+        )
 
     def test_no_logprobs_raises(self):
         run_output = RunOutput(
