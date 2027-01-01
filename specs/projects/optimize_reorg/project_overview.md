@@ -166,7 +166,7 @@ The Compare Metrics chart hasn't been released yet. If it moves before the next 
 
 | File or folder | What it holds |
 |---|---|
-| `visual_review.md` | What a person must look at before this ships |
+| `visual_review.md` | What a person must look at before this ships, and the fixes to try again by hand |
 | `home_page_ideas.md` | Notes for the Home page, a later project |
 | `comps/new/` | The approved designs |
 | `comps/compare_options/` | The options from the design sprint |
