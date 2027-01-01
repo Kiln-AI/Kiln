@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, cleanup, fireEvent } from "@testing-library/svelte"
+import { render, cleanup, fireEvent, waitFor } from "@testing-library/svelte"
 import { tick } from "svelte"
+import { get } from "svelte/store"
+import { alert_dialog } from "$lib/stores/alert_dialog_store"
 
 // ---------------------------------------------------------------------------
 // Module-level mocks — must come before the dynamic page import
@@ -10,6 +12,7 @@ import { tick } from "svelte"
 const {
   mockPage,
   mockClientGET,
+  mockClientPATCH,
   setEvalsResponse,
   setSpecsResponse,
   failCopilotVerify,
@@ -94,6 +97,7 @@ const {
   return {
     mockPage,
     mockClientGET,
+    mockClientPATCH: vi.fn(),
     setEvalsResponse,
     setSpecsResponse,
     failCopilotVerify,
@@ -148,6 +152,7 @@ vi.mock("$app/navigation", () => ({
 vi.mock("$lib/api_client", () => ({
   client: {
     GET: mockClientGET,
+    PATCH: mockClientPATCH,
   },
 }))
 
@@ -413,4 +418,45 @@ describe("specs page — a tag filter", () => {
     expect(queryByText("Evals Ensure AI Quality")).toBeTruthy()
     expect(queryByText("Nothing matches this filter.")).toBeNull()
   })
+})
+
+describe("specs page — a change that the server refuses", () => {
+  afterEach(cleanup)
+
+  it.each([
+    {
+      field: "Priority",
+      option: "P3",
+      before: "P1",
+      body: { priority: 3 },
+      title: "Failed to Change Priority",
+    },
+    {
+      field: "Status",
+      option: "Future",
+      before: "Active",
+      body: { status: "future" },
+      title: "Failed to Change Status",
+    },
+  ])(
+    "keeps the list and the eval's own $field, and says why in a dialog",
+    async ({ field, option, before, body, title }) => {
+      mockClientPATCH.mockResolvedValue({ error: { message: "Disk full" } })
+      const { getByRole, queryByText } = await render_page()
+      const shown = () => getByRole("button", { name: field }).textContent
+      expect(shown()).toContain(before)
+
+      await fireEvent.click(getByRole("button", { name: field }))
+      await fireEvent.click(getByRole("button", { name: option }))
+      await waitFor(() =>
+        expect(get(alert_dialog.current)).toMatchObject({
+          title,
+          message: "Disk full",
+        }),
+      )
+      await waitFor(() => expect(shown()).toContain(before))
+      expect(mockClientPATCH.mock.lastCall?.[1].body).toEqual(body)
+      expect(queryByText("Test Eval")).toBeTruthy()
+    },
+  )
 })

@@ -1,7 +1,11 @@
 <script lang="ts">
   import AppPage from "../../../app_page.svelte"
   import { page } from "$app/stores"
-  import { createKilnError, KilnError } from "$lib/utils/error_handlers"
+  import {
+    createKilnError,
+    KilnError,
+    server_message,
+  } from "$lib/utils/error_handlers"
   import { client } from "$lib/api_client"
   import { get } from "svelte/store"
   import { indexedDBStore } from "$lib/stores/index_db_store"
@@ -27,6 +31,7 @@
   import EditablePriorityField from "./editable_priority_field.svelte"
   import EditableStatusField from "./editable_status_field.svelte"
   import {
+    archive_failure_message,
     updateEvalPriority as updateEvalPriorityUtil,
     updateEvalStatus as updateEvalStatusUtil,
   } from "./spec_utils"
@@ -37,6 +42,7 @@
   } from "./spec_table"
   import { resolved_status } from "$lib/utils/spec_status"
   import { run_configs_link } from "$lib/utils/link_builder"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { set_eval_tags } from "$lib/stores/eval_tag_store"
   import { kilnCopilotConnected } from "$lib/stores/copilot_connection_store"
   import EvalIcon from "$lib/ui/icons/eval_icon.svelte"
@@ -585,30 +591,27 @@
 
     // Status lives on the eval; a spec without one can't be updated.
     const updatable: { spec: Spec; evaluator: Eval }[] = []
-    const failed_names: string[] = []
-    const failed_spec_ids: string[] = []
+    const failures: { spec: Spec; reason: string | null }[] = []
     for (const spec of specs_to_update) {
       const evaluator = spec.eval_id ? evals_by_id.get(spec.eval_id) : null
       if (evaluator) {
         updatable.push({ spec, evaluator })
       } else {
-        failed_names.push(spec.name)
-        if (spec.id) failed_spec_ids.push(spec.id)
+        failures.push({ spec, reason: null })
       }
     }
 
     let succeeded = 0
     for (const { spec, evaluator } of updatable) {
       const new_status = should_archive ? "archived" : "active"
-      const updated = await updateEvalStatus(
-        evaluator,
-        new_status as SpecStatus,
-      )
-      if (updated) {
-        succeeded++
-      } else {
-        failed_names.push(spec.name)
-        if (spec.id) failed_spec_ids.push(spec.id)
+      try {
+        if (await updateEvalStatus(evaluator, new_status as SpecStatus)) {
+          succeeded++
+        } else {
+          failures.push({ spec, reason: null })
+        }
+      } catch (e) {
+        failures.push({ spec, reason: server_message(e) })
       }
     }
 
@@ -619,14 +622,18 @@
       await load_specs(project_id, task_id)
     }
 
-    if (failed_names.length > 0) {
-      // Partial (or total) failure: report it and keep the failed specs
-      // selected so the user can retry. The dialog stays open.
-      evals_error = new KilnError(
-        `Could not update ${failed_names.join(", ")}. The remaining selection can be retried.`,
+    if (failures.length > 0) {
+      // Partial (or total) failure: keep the failed specs selected so the user
+      // can retry. The dialog stays open and shows the error.
+      selected_specs = new Set(
+        failures.flatMap(({ spec }) => (spec.id ? [spec.id] : [])),
       )
-      selected_specs = new Set(failed_spec_ids)
-      return false
+      throw new KilnError(
+        archive_failure_message(
+          should_archive ? "archive" : "unarchive",
+          failures.map(({ spec, reason }) => ({ name: spec.name, reason })),
+        ),
+      )
     }
 
     selected_specs = new Set()
@@ -689,8 +696,6 @@
           evals = evals
         }
       }
-    } catch (error) {
-      evals_error = createKilnError(error)
     } finally {
       updating_priorities.delete(evaluator.id)
     }
@@ -726,20 +731,25 @@
         }
       }
       return true
-    } catch (error) {
-      evals_error = createKilnError(error)
-      return false
     } finally {
       updating_statuses.delete(evaluator.id)
     }
   }
 
-  function handlePriorityUpdate(evaluator: Eval, value: Priority) {
-    updateEvalPriority(evaluator, value)
+  async function handlePriorityUpdate(evaluator: Eval, value: Priority) {
+    try {
+      await updateEvalPriority(evaluator, value)
+    } catch (e) {
+      show_error_alert("Failed to Change Priority", e)
+    }
   }
 
-  function handleStatusUpdate(evaluator: Eval, value: SpecStatus) {
-    updateEvalStatus(evaluator, value)
+  async function handleStatusUpdate(evaluator: Eval, value: SpecStatus) {
+    try {
+      await updateEvalStatus(evaluator, value)
+    } catch (e) {
+      show_error_alert("Failed to Change Status", e)
+    }
   }
 
   function create_eval() {

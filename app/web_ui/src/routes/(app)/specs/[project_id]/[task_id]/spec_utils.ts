@@ -269,3 +269,27 @@ export function linkFromFilterId(
   }
   return undefined
 }
+
+/** Which evals couldn't be archived or unarchived, and the server's reason, once
+ * for the evals that share it. With more than three it's how many: they stay
+ * selected in the list. */
+export function archive_failure_message(
+  action: "archive" | "unarchive",
+  failures: { name: string; reason: string | null }[],
+): string {
+  const names_by_reason = new Map<string | null, string[]>()
+  for (const { name, reason } of failures) {
+    names_by_reason.set(reason, [
+      ...(names_by_reason.get(reason) ?? []),
+      `"${name}"`,
+    ])
+  }
+  const list = new Intl.ListFormat("en", { type: "conjunction" })
+  return [...names_by_reason]
+    .map(([reason, names]) => {
+      const evals =
+        names.length > 3 ? `${names.length} evals` : list.format(names)
+      return `Couldn't ${action} ${evals}${reason ? `: ${reason.replace(/\.$/, "")}` : ""}.`
+    })
+    .join(" ")
+}

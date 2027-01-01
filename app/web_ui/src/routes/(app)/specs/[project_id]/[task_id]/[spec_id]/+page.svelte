@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { invalidate_eval_tags } from "$lib/stores/eval_tag_store"
   import PropertyList from "$lib/ui/property_list.svelte"
   import AppPage from "../../../../app_page.svelte"
@@ -173,7 +174,7 @@
         newPriority,
       )
     } catch (error) {
-      spec_error = createKilnError(error)
+      show_error_alert("Failed to Change Priority", error)
     } finally {
       updating_priorities = false
     }
@@ -181,12 +182,17 @@
 
   async function toggleArchive() {
     if (!evaluator) return
-    const newStatus: SpecStatus =
-      evaluator.status === "archived" ? "active" : "archived"
-    await updateEvalStatus(newStatus)
+    if (evaluator.status === "archived") {
+      await updateEvalStatus("active", "Failed to Unarchive Eval")
+    } else {
+      await updateEvalStatus("archived", "Failed to Archive Eval")
+    }
   }
 
-  async function updateEvalStatus(newStatus: SpecStatus) {
+  async function updateEvalStatus(
+    newStatus: SpecStatus,
+    failure_title = "Failed to Change Status",
+  ) {
     if (!evaluator?.id || evaluator.status === newStatus || updating_statuses) {
       return
     }
@@ -200,18 +206,18 @@
         newStatus,
       )
     } catch (error) {
-      spec_error = createKilnError(error)
+      show_error_alert(failure_title, error)
     } finally {
       updating_statuses = false
     }
   }
 
   function handlePriorityUpdate(_evaluator: Eval, value: Priority) {
-    updateEvalPriority(value)
+    return updateEvalPriority(value)
   }
 
   function handleStatusUpdate(_evaluator: Eval, value: SpecStatus) {
-    updateEvalStatus(value)
+    return updateEvalStatus(value)
   }
 
   $: has_eval = spec?.eval_id
