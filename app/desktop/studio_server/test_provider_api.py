@@ -380,6 +380,88 @@ def test_create_kiln_copilot_api_key_network_error(mock_create_api_key, client):
     assert "Failed to connect to Kiln server" in response.json()["message"]
 
 
+@pytest.fixture
+def verify_kiln_copilot_key(client, monkeypatch):
+    """Runs the login check with this stored key and this answer from the Kiln
+    server. Returns the response, the key stored after it, and the server's route."""
+    monkeypatch.setenv("KILN_SERVER_BASE_URL", "https://kiln-server.test")
+
+    def verify(stored_key: str | None, answer: httpx.Response | Exception):
+        config = MagicMock(kiln_copilot_api_key=stored_key)
+        with (
+            patch(
+                "app.desktop.studio_server.provider_api.Config.shared",
+                return_value=config,
+            ),
+            respx.mock(assert_all_called=False) as server,
+        ):
+            route = server.get("https://kiln-server.test/v1/verify_api_key").mock(
+                side_effect=[answer]
+            )
+            response = client.get("/api/provider/verify_kiln_copilot_api_key")
+        return response, config.kiln_copilot_api_key, route
+
+    return verify
+
+
+@pytest.mark.parametrize("stored_key", [None, ""])
+def test_verify_kiln_copilot_api_key_without_a_key(verify_kiln_copilot_key, stored_key):
+    response, _, route = verify_kiln_copilot_key(stored_key, httpx.Response(200))
+
+    assert response.status_code == 200
+    assert response.json() == {"is_valid": False}
+    assert not route.called
+
+
+def test_verify_kiln_copilot_api_key_accepted(verify_kiln_copilot_key):
+    response, stored_key, route = verify_kiln_copilot_key("key", httpx.Response(200))
+
+    assert response.status_code == 200
+    assert response.json() == {"is_valid": True}
+    assert stored_key == "key"
+    assert route.calls.last.request.headers["Authorization"] == "Bearer key"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_verify_kiln_copilot_api_key_rejected(verify_kiln_copilot_key, status):
+    response, stored_key, _ = verify_kiln_copilot_key("key", httpx.Response(status))
+
+    assert response.status_code == 200
+    assert response.json() == {"is_valid": False}
+    assert stored_key is None
+
+
+@pytest.mark.parametrize("status", [204, 302, 404, 429, 500, 503])
+def test_verify_kiln_copilot_api_key_unexpected_status(verify_kiln_copilot_key, status):
+    response, stored_key, _ = verify_kiln_copilot_key("key", httpx.Response(status))
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "message": f"The Kiln server couldn't check your login (HTTP {status}). Try again later."
+    }
+    assert stored_key == "key"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ConnectError("Name or service not known"),
+        httpx.ConnectTimeout(""),
+        httpx.ReadTimeout(""),
+        httpx.RemoteProtocolError("Server disconnected"),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+def test_verify_kiln_copilot_api_key_unreachable(verify_kiln_copilot_key, error):
+    response, stored_key, _ = verify_kiln_copilot_key("key", error)
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "message": "Couldn't reach the Kiln server. Check your connection and try again."
+    }
+    assert stored_key == "key"
+
+
 @patch("app.desktop.studio_server.provider_api._http_request")
 @patch("app.desktop.studio_server.provider_api.Config.shared")
 def test_connect_openai_success(mock_config_shared, mock_http_request, client):

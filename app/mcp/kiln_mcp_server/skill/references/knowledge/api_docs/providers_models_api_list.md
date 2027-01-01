@@ -16,7 +16,7 @@ List and manage AI providers and models.
 |`/api/settings/user_models`|GET|List User Models|Returns all user-defined models (new registry + legacy combined).  Includes both user_model_registry...|get_api_settings_user_models.md|
 |`/api/settings/user_models`|POST|Add User Model|Add a user-defined model to the registry.|post_api_settings_user_models.md|
 |`/api/settings/user_models`|DELETE|Delete User Model|Delete a user-defined model from the registry.  Supports two deletion methods: 1. By ID (new): Pass ...|delete_api_settings_user_models.md|
-|`/api/provider/verify_kiln_copilot_api_key`|GET|Verify Kiln Copilot API Key|Verify the stored Kiln Copilot API key against the Kiln server.  Returns `{is_valid: bool}`. A stale...|get_api_provider_verify_kiln_copilot_api_key.md|
+|`/api/provider/verify_kiln_copilot_api_key`|GET|Verify Kiln Copilot API Key|Verify the stored Kiln Copilot API key against the Kiln server.  Returns `{is_valid: bool}`. `false`...|get_api_provider_verify_kiln_copilot_api_key.md|
 |`/api/model_info/models`|GET|List Model Info|List Kiln's models, with prices and limits, and whether each can run now.  Prices, limits and releas...|get_api_model_info_models.md|
 |`/api/model_info/model_details`|GET|Get Model Info Details|Get the full record of one model by its Kiln model ID, for every provider.  Every provider entry has...|get_api_model_info_model_details.md|
 |`/api/model_info/providers`|GET|List Model Info Providers|List the model providers Kiln knows, and whether each one is connected.  Each is marked connected or...|get_api_model_info_providers.md|

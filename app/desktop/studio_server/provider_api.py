@@ -1115,11 +1115,13 @@ def connect_provider_api(app: FastAPI):
     async def verify_kiln_copilot_api_key() -> JSONResponse:
         """Verify the stored Kiln Copilot API key against the Kiln server.
 
-        Returns `{is_valid: bool}`. A stale key the server rejects with
-        401/403 is cleared from local config so subsequent flows fall back to
-        the connect screen instead of silently using a dead key. Network
-        failures leave the key in place and report `false` for this check
-        only — they shouldn't punish the user for a transient blip.
+        Returns `{is_valid: bool}`. `false` means that no key is stored, or that
+        the server rejected it (401/403). A rejected key is cleared from local
+        config so subsequent flows fall back to the connect screen instead of
+        silently using a dead key.
+
+        Returns 502 when the server can't be reached or can't answer. The check
+        then says nothing about the key, which stays in place.
         """
         key = Config.shared().kiln_copilot_api_key
         if not key:
@@ -1134,15 +1136,26 @@ def connect_provider_api(app: FastAPI):
                     timeout=10,
                 )
         except httpx.RequestError:
-            return JSONResponse(status_code=200, content={"is_valid": False})
+            return JSONResponse(
+                status_code=502,
+                content={
+                    "message": "Couldn't reach the Kiln server. Check your connection and try again."
+                },
+            )
 
         if response.status_code == 200:
             return JSONResponse(status_code=200, content={"is_valid": True})
 
         if response.status_code in (401, 403):
             Config.shared().kiln_copilot_api_key = None
+            return JSONResponse(status_code=200, content={"is_valid": False})
 
-        return JSONResponse(status_code=200, content={"is_valid": False})
+        return JSONResponse(
+            status_code=502,
+            content={
+                "message": f"The Kiln server couldn't check your login (HTTP {response.status_code}). Try again later."
+            },
+        )
 
 
 async def _create_kiln_copilot_api_key(access_token: str) -> JSONResponse:

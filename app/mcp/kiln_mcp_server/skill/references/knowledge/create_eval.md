@@ -73,7 +73,7 @@ When the user prefers the app, link the form for the check: `http://localhost:87
 
 The guided **Eval Builder** is the best way to make an LLM-judge eval. It asks the user clarifying questions, generates test data from their answers, has the user rate it, and aligns the judge to those ratings. It needs a **Kiln Pro** account (`references/knowledge/specs_and_evals.md`, "What is Kiln Pro?"). It takes about 5 minutes, against 30 or more by hand.
 
-1. Check Kiln Pro: `GET /api/provider/verify_kiln_copilot_api_key` returns `is_valid`.
+1. Check Kiln Pro: `GET /api/provider/verify_kiln_copilot_api_key` returns `is_valid`. An error does not mean that Kiln Pro is not connected: Kiln could not find out. Tell the user what the error says, and check again.
 2. **Kiln Pro is connected:** link the [Eval Builder](http://localhost:8757/specs/{project_id}/{task_id}/builder). It opens on a box where the user describes the eval.
 3. **Kiln Pro is not connected:** recommend that the user signs in at [Kiln Pro](http://localhost:8757/settings/providers/kiln_pro), because the Eval Builder gives the best LLM-judge eval. Registration is free. When they have signed in, check again and link the Eval Builder.
 4. **The user declines Kiln Pro:** link the [Create Eval](http://localhost:8757/specs/{project_id}/{task_id}/select_template) page. It offers every way to make an eval; without Kiln Pro it opens on the templates, where the user defines the eval, its examples and its judge. When the type is already chosen, link the form for that template instead: `http://localhost:8757/specs/{project_id}/{task_id}/spec_builder?type={spec_type}` (`?type=desired_behaviour` for "should do X", `?type=issue` for a bug or a regression).

@@ -6,13 +6,19 @@
   import posthog from "posthog-js"
   import { client } from "$lib/api_client"
   import { checkKilnCopilotAvailable } from "$lib/utils/copilot_utils"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { setCopilotConnected } from "$lib/stores/copilot_connection_store"
   import RefiningAnimation from "$lib/ui/animations/refining_animation.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
   import RunConfigComponent from "$lib/ui/run_config_component/run_config_component.svelte"
   import { isKilnAgentRunConfig } from "$lib/types"
   import type { KilnAgentRunConfigProperties } from "$lib/types"
-  import { createKilnError, KilnError } from "$lib/utils/error_handlers"
+  import {
+    createKilnError,
+    KilnError,
+    server_message,
+  } from "$lib/utils/error_handlers"
   import SynthDataGuide from "./synth_data_guide.svelte"
   import KilnProBatchCountRow from "./kiln_pro_batch_count_row.svelte"
   import KilnProBatchForm from "./kiln_pro_batch_form.svelte"
@@ -33,7 +39,8 @@
 
   let inputs_dialog: Dialog | null = null
 
-  let current_state: "loading" | "ready" = "loading"
+  let current_state: "loading" | "ready" | "error" = "loading"
+  let login_check_error: string | null = null
 
   // Stage within the connected flow.
   let stage: "intro" | "planning" | "plan" | "inputs" = "intro"
@@ -63,13 +70,23 @@
   // Set by KilnProInputs: generated samples not yet written to the dataset.
   let unsaved_samples = false
 
-  onMount(async () => {
+  const left = track_leaving()
+
+  onMount(check_login)
+
+  async function check_login() {
+    current_state = "loading"
     let pro_available = false
     try {
       pro_available = await checkKilnCopilotAvailable()
-    } catch {
-      pro_available = false
+      // The Assistant panel beside this page asks the store.
+      setCopilotConnected(pro_available)
+    } catch (e) {
+      login_check_error = server_message(e)
+      current_state = "error"
+      return
     }
+    if (left()) return
     // Pro is required for the batch planner. If the key isn't connected, send
     // the user to the static connect route, which returns here once connected.
     // The static path keeps the Kinde OAuth redirect_uri a fixed, allow-listed
@@ -79,7 +96,7 @@
       return
     }
     current_state = "ready"
-  })
+  }
 
   // The template the guidance box started from, so edits can be undone.
   let batch_guidance_template = ""
@@ -215,6 +232,15 @@
 {#if current_state === "loading"}
   <div class="flex justify-center items-center min-h-[50vh]">
     <div class="loading loading-spinner loading-lg"></div>
+  </div>
+{:else if current_state === "error"}
+  <div class="flex flex-col justify-center items-center min-h-[50vh] gap-4">
+    <div class="text-error text-sm text-center max-w-[480px]">
+      {login_check_error ?? "An unknown error occurred"}
+    </div>
+    <button class="btn btn-primary btn-sm" on:click={check_login}>
+      Retry
+    </button>
   </div>
 {:else if stage === "planning"}
   <div class="flex flex-col items-center justify-center min-h-[50vh] mt-12">

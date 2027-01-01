@@ -6,7 +6,11 @@
   // post-seed experience is identical to the manual path.
   import AppPage from "../../../../app_page.svelte"
   import { client } from "$lib/api_client"
-  import { KilnError, createKilnError } from "$lib/utils/error_handlers"
+  import {
+    KilnError,
+    createKilnError,
+    server_message,
+  } from "$lib/utils/error_handlers"
   import { onMount, onDestroy } from "svelte"
   import { page } from "$app/stores"
   import { goto, beforeNavigate } from "$app/navigation"
@@ -44,6 +48,8 @@
     stash_data_guide_caller,
     with_data_guide_caller,
   } from "$lib/utils/data_guide_return"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { setCopilotConnected } from "$lib/stores/copilot_connection_store"
   import ExtractionDialog from "$lib/components/extraction_dialog.svelte"
   import type Dialog from "$lib/ui/dialog.svelte"
 
@@ -192,12 +198,21 @@
     }
   })
 
-  onMount(async () => {
+  // An answer that arrives after a link has led elsewhere must not take the
+  // person away from there.
+  const left = track_leaving()
+
+  onMount(load)
+
+  async function load() {
+    error = null
+    current_state = "loading"
     try {
       const { data, error: api_error } = await client.GET(
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
         { params: { path: { project_id, task_id } } },
       )
+      if (left()) return
       if (api_error) {
         error = createKilnError(api_error)
         current_state = "load_error"
@@ -226,9 +241,14 @@
     let pro_available = false
     try {
       pro_available = await checkKilnCopilotAvailable()
-    } catch {
-      pro_available = false
+      // The Assistant panel beside this page asks the store.
+      setCopilotConnected(pro_available)
+    } catch (e) {
+      error = new KilnError(server_message(e))
+      current_state = "load_error"
+      return
     }
+    if (left()) return
     if (!pro_available) {
       // The connect route's URL is fixed for OAuth, so the caller rides a
       // stash across that hop instead of the URL.
@@ -339,7 +359,7 @@
     }
 
     current_state = "create"
-  })
+  }
 
   // Fetch the draft markdown produced by a completed job into `guide`.
   // Returns false (and sets `error`) if the result couldn't be fetched.
@@ -893,11 +913,12 @@
       />
     {:else if current_state === "load_error"}
       <div
-        class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-2"
+        class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-4"
       >
-        <div class="text-error text-sm">
+        <div class="text-error text-sm text-center max-w-[480px]">
           {error?.getMessage() ?? "An unknown error occurred"}
         </div>
+        <button class="btn btn-primary btn-sm" on:click={load}>Retry</button>
       </div>
     {/if}
   </AppPage>
