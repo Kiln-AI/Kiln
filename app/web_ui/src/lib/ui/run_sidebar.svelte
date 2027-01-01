@@ -65,7 +65,7 @@
   )
   $: rating_requirements = rating_options_for_sample(
     task_rating_options,
-    run?.tags || [],
+    shown_tags,
   )
 
   let save_rating_error: KilnError | null = null
@@ -153,18 +153,32 @@
   }
 
   let tags_error: KilnError | null = null
+  // Shown in place of the run's tags until the server has answered.
+  let unsaved_tags: string[] | null = null
+  $: shown_tags = unsaved_tags ?? run?.tags ?? []
+
+  $: run_id = run?.id
+  $: if (run_id) {
+    unsaved_tags = null
+    tags_error = null
+  }
 
   async function save_tags(tags: string[]) {
+    const req_run_id = run_id
+    unsaved_tags = tags
     try {
       let patch_body = {
         tags: tags,
       }
       const updated = await patch_run(patch_body)
+      if (req_run_id !== run_id) return
       tags_error = null
       on_run_updated?.(updated)
     } catch (err) {
+      if (req_run_id !== run_id) return
       tags_error = createKilnError(err)
     }
+    if (unsaved_tags === tags) unsaved_tags = null
   }
 
   async function save_ratings() {
@@ -567,14 +581,13 @@
       </p>
     {/if}
     <TagPicker
-      tags={run.tags}
+      tags={shown_tags}
       tag_type="task_run"
       {project_id}
       task_id={task.id || null}
       initial_expanded={false}
       on:tags_changed={(event) => {
         const { current } = event.detail
-        run.tags = current
         save_tags(current)
       }}
     />

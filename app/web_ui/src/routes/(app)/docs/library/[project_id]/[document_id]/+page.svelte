@@ -54,6 +54,8 @@
     results = null
     error = null
     open_folder_error = null
+    unsaved_tags = null
+    tags_error = null
     get_document(project_id, document_id)
     get_extractions(project_id, document_id)
   }
@@ -168,6 +170,8 @@
   }
 
   let tags_error: KilnError | null = null
+  // Shown in place of the document's tags until the server has answered.
+  let unsaved_tags: string[] | null = null
 
   async function patch_document(patch_body: {
     name?: string
@@ -193,15 +197,24 @@
   }
 
   async function save_tags(tags: string[]) {
+    const req_project_id = project_id
+    const req_document_id = document_id
+    const is_current = () =>
+      req_project_id === project_id && req_document_id === document_id
+    unsaved_tags = tags
     try {
       let patch_body = {
         tags: tags,
       }
-      updated_document = await patch_document(patch_body)
+      const document_response = await patch_document(patch_body)
+      if (!is_current()) return
+      updated_document = document_response
       tags_error = null
     } catch (err) {
+      if (!is_current()) return
       tags_error = createKilnError(err)
     }
+    if (unsaved_tags === tags) unsaved_tags = null
   }
 
   function truncate_string(str: string, max_length: number) {
@@ -402,13 +415,12 @@
         <div class="mt-8 mb-4">
           <div class="text-xl font-bold">Tags</div>
           <TagPicker
-            tags={document.tags}
+            tags={unsaved_tags ?? document.tags}
             tag_type="doc"
             {project_id}
             initial_expanded={false}
             on:tags_changed={(event) => {
               const { current } = event.detail
-              document.tags = current
               save_tags(current)
             }}
           />

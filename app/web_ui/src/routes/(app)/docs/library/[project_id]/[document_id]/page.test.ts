@@ -9,9 +9,10 @@ import {
 } from "@testing-library/svelte"
 import { readable, writable } from "svelte/store"
 
-const { mock_get, mock_post } = vi.hoisted(() => ({
+const { mock_get, mock_post, mock_patch } = vi.hoisted(() => ({
   mock_get: vi.fn(),
   mock_post: vi.fn(),
+  mock_patch: vi.fn(),
 }))
 
 const page_params = (document_id: string) => ({
@@ -34,16 +35,9 @@ vi.mock("$lib/stores", () => ({
 vi.mock("$lib/stores/rag_progress_store", () => ({
   ragProgressStore: { run_all_rag_configs: vi.fn() },
 }))
-vi.mock("$lib/ui/tag_picker.svelte", async () => ({
-  default: (
-    await import(
-      "../../../../specs/[project_id]/[task_id]/spec_builder/__tests__/empty_stub.svelte"
-    )
-  ).default,
-}))
 vi.mock("$lib/api_client", () => ({
   base_url: "http://localhost",
-  client: { GET: mock_get, POST: mock_post },
+  client: { GET: mock_get, POST: mock_post, PATCH: mock_patch },
 }))
 
 const Page = (await import("./+page.svelte")).default
@@ -57,7 +51,7 @@ const document_named = (id: string) => ({
   original_file: { size: 10, mime_type: "text/plain" },
   kind: "document",
   created_at: "2026-01-01T00:00:00Z",
-  tags: [],
+  tags: ["faq", "policies"],
 })
 
 beforeEach(() => {
@@ -78,6 +72,7 @@ afterEach(() => {
   cleanup()
   mock_get.mockReset()
   mock_post.mockReset()
+  mock_patch.mockReset()
 })
 
 async function open_folder() {
@@ -145,4 +140,61 @@ describe("opening the folder of a document", () => {
     )
     expect(error_text()).toBeNull()
   })
+})
+
+describe("the tags of a document", () => {
+  const shown_tags = () =>
+    [...document.querySelectorAll(".badge span")].map((tag) => tag.textContent)
+
+  async function remove_tag(tag: string) {
+    const badge = (await screen.findByText(tag)).closest(".badge")
+    await fireEvent.click(badge?.querySelector("button") as HTMLElement)
+  }
+
+  it("loses a tag at once, and has the server's tags after its answer", async () => {
+    let answer = (_: unknown) => {}
+    mock_patch.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    render(Page)
+    await remove_tag("policies")
+    expect(shown_tags()).toEqual(["faq"])
+    expect(mock_patch.mock.lastCall?.[1].body).toEqual({ tags: ["faq"] })
+
+    answer({ data: { ...document_named("doc_1"), tags: ["faq", "new"] } })
+    await waitFor(() => expect(shown_tags()).toEqual(["faq", "new"]))
+  })
+
+  it("gets the tag back, with the reason, when the server refuses", async () => {
+    mock_patch.mockResolvedValue({ error: { message: "Disk full" } })
+    render(Page)
+    await remove_tag("policies")
+    expect(await screen.findByText(/Disk full/)).toBeTruthy()
+    expect(shown_tags()).toEqual(["faq", "policies"])
+
+    page_store.set(page_params("doc_2"))
+    expect((await screen.findAllByText("Refund Policy doc_2")).length).not.toBe(
+      0,
+    )
+    expect(screen.queryByText(/Disk full/)).toBeNull()
+  })
+
+  it.each([
+    { answer_kind: "saved", late: { data: document_named("doc_1") } },
+    { answer_kind: "refused", late: { error: { message: "Disk full" } } },
+  ])(
+    "ignores that the last document's tags were $answer_kind after a link to another one",
+    async ({ late }) => {
+      let answer = (_: unknown) => {}
+      mock_patch.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      render(Page)
+      await remove_tag("policies")
+      page_store.set(page_params("doc_2"))
+      await screen.findAllByText("Refund Policy doc_2")
+
+      answer(late)
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(screen.queryAllByText("Refund Policy doc_1")).toEqual([])
+      expect(screen.queryByText(/Disk full/)).toBeNull()
+      expect(shown_tags()).toEqual(["faq", "policies"])
+    },
+  )
 })
