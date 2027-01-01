@@ -456,6 +456,32 @@
     }
   }
 
+  // Whether the person has changed something, for a caller that asks before it's
+  // lost. What the form fills in by itself arrives bit by bit after it opens (a
+  // model's defaults, the tools of the last run), so `untouched` follows the form
+  // until the first click or key.
+  export let has_changes: boolean = false
+  let touched = false
+  let untouched = ""
+  $: fields = JSON.stringify([
+    run_config_name,
+    model,
+    prompt_method,
+    [...tools].sort(),
+    [...skills].sort(),
+    Number(temperature),
+    Number(top_p),
+    structured_output_mode,
+    thinking_level,
+    input_transform,
+  ])
+  $: if (!touched) untouched = fields
+  $: has_changes = fields !== untouched
+
+  function handle_touch() {
+    touched = true
+  }
+
   // Helper function to convert run options to server run_config_properties format
   export function run_options_as_run_config_properties(): RunConfigProperties {
     if (selected_mcp_config?.run_config_properties) {
@@ -504,7 +530,11 @@
       provenance,
     )
     // Reload prompts to update the dropdown with the new static prompt that is made from saving a new run config
-    await load_task_prompts(project_id, current_task.id, true)
+    try {
+      await load_task_prompts(project_id, current_task.id, true)
+    } catch (e) {
+      console.warn("Reload of task prompts after save failed:", e)
+    }
     if (!saved_config || !saved_config.id) {
       throw new Error("Saved config id not found")
     }
@@ -606,6 +636,12 @@
     update_thinking_level_if_needed()
   }
 </script>
+
+<svelte:window
+  on:pointerdown|capture={handle_touch}
+  on:keydown|capture={handle_touch}
+  on:input|capture={handle_touch}
+/>
 
 <div class="w-full flex flex-col gap-4">
   {#if show_name_field}

@@ -6,13 +6,15 @@
   import { page } from "$app/stores"
   import { goto } from "$app/navigation"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import type { McpServerKeyValuePair } from "$lib/tools"
   import { uncache_available_tools } from "$lib/stores"
   import type { ExternalToolServerApiDescription } from "$lib/types"
   import Warning from "$lib/ui/warning.svelte"
   import posthog from "posthog-js"
   import ErrorDetailsBlock from "$lib/ui/error_details_block.svelte"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
 
   $: project_id = $page.params.project_id!
 
@@ -31,6 +33,21 @@
   // Form state
   let error: KilnError | null = null
   let submitting = false
+
+  // What was filled in, to ask before it's lost. A row that was only added is empty.
+  $: fields = JSON.stringify([
+    name,
+    description,
+    server_url,
+    headers
+      .filter(({ key, value }) => key.trim() || value.trim())
+      .map(({ key, value, is_secret }) => [key, value, !!is_secret]),
+  ])
+  // The fields as they were when the form opened.
+  let filled_in: string | null = null
+  let complete = false
+
+  const left = track_leaving()
 
   // Populate fields from parent page state if provided (only if fields are empty)
   onMount(async () => {
@@ -51,6 +68,8 @@
         headers = [...state.headers]
       }
     }
+    await tick()
+    filled_in = fields
   })
 
   function load_existing_tool_server() {
@@ -208,10 +227,15 @@
 
       // Delete the project_id from the available_tools, so next load it loads the updated list.
       uncache_available_tools(project_id)
+      if (left()) return
+      // Before leaving, the form has to know that nothing is unsaved.
+      complete = true
+      await tick()
       // Navigate to the tools page for the created tool
-      goto(`/tools/${project_id}/tool_servers/${server_id}`)
+      await goto(`/tools/${project_id}/tool_servers/${server_id}`)
     } catch (e) {
       error = createKilnError(e)
+      if (left()) show_error_alert("Failed to Save Tool Server", e)
     } finally {
       submitting = false
     }
@@ -232,6 +256,10 @@
       submit_label="Connect"
       on:submit={connect_remote_mcp}
       bind:submitting
+      warn_before_unload={filled_in !== null &&
+        fields !== filled_in &&
+        !submitting &&
+        !complete}
     >
       <FormElement
         label="Name"
@@ -269,7 +297,7 @@
       />
 
       <FormList
-        content={headers}
+        bind:content={headers}
         content_label="Header"
         start_with_one={false}
         empty_description="No Headers"

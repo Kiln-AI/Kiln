@@ -3,7 +3,7 @@
   import type { Task } from "$lib/types"
   import RunConfigComponent from "$lib/ui/run_config_component/run_config_component.svelte"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import { page } from "$app/stores"
   import AppPage from "../../../../app_page.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
@@ -15,6 +15,8 @@
   } from "$lib/stores/prompts_store"
   import { agentInfo } from "$lib/agent"
   import { run_configs_link } from "$lib/utils/link_builder"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
 
   interface PromptInfo {
     id: string
@@ -42,6 +44,10 @@
   let run_config_component: RunConfigComponent | null = null
   let save_config_error: KilnError | null = null
   let submitting = false
+  let has_changes = false
+  let complete = false
+
+  const left = track_leaving()
 
   onMount(async () => {
     loading = true
@@ -76,9 +82,14 @@
     try {
       save_config_error = null
       await run_config_component?.save_new_run_config()
-      goto(run_configs_link(project_id, task_id))
+      if (left()) return
+      // Before leaving, the form has to know that nothing is unsaved.
+      complete = true
+      await tick()
+      await goto(run_configs_link(project_id, task_id))
     } catch (e) {
       save_config_error = createKilnError(e)
+      if (left()) show_error_alert("Failed to Create Run Config", e)
     } finally {
       submitting = false
     }
@@ -119,6 +130,7 @@
         on:submit={create_run_config}
         error={save_config_error}
         bind:submitting
+        warn_before_unload={has_changes && !submitting && !complete}
       >
         <div class="flex flex-col gap-4">
           {#if prompt_info}
@@ -131,6 +143,7 @@
           {/if}
           <RunConfigComponent
             bind:this={run_config_component}
+            bind:has_changes
             {project_id}
             current_task={task}
             requires_structured_output={!!task.output_json_schema}

@@ -6,13 +6,15 @@
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
   import { client } from "$lib/api_client"
   import { goto } from "$app/navigation"
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
   import Warning from "$lib/ui/warning.svelte"
   import type { McpServerKeyValuePair } from "$lib/tools"
   import { uncache_available_tools } from "$lib/stores"
   import type { ExternalToolServerApiDescription } from "$lib/types"
   import posthog from "posthog-js"
   import ErrorDetailsBlock from "$lib/ui/error_details_block.svelte"
+  import { track_leaving } from "$lib/utils/leaving"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
 
   $: project_id = $page.params.project_id!
 
@@ -32,8 +34,24 @@
   let error: KilnError | null = null
   let submitting = false
 
+  // What was filled in, to ask before it's lost. A row that was only added is empty.
+  $: fields = JSON.stringify([
+    name,
+    description,
+    command,
+    args,
+    env_vars
+      .filter(({ key, value }) => key.trim() || value.trim())
+      .map(({ key, value, is_secret }) => [key, value, !!is_secret]),
+  ])
+  // The fields as they were when the form opened.
+  let filled_in: string | null = null
+  let complete = false
+
+  const left = track_leaving()
+
   // Populate fields from the existing server or page state if provided (only if fields are empty)
-  onMount(() => {
+  onMount(async () => {
     if (editing_tool_server) {
       load_existing_tool_server()
     } else {
@@ -61,6 +79,8 @@
         installation_instruction = state.installation_instruction
       }
     }
+    await tick()
+    filled_in = fields
   })
 
   function load_existing_tool_server() {
@@ -238,10 +258,15 @@
 
       // Delete the project_id from the available_tools, so next load it loads the updated list.
       uncache_available_tools(project_id)
+      if (left()) return
+      // Before leaving, the form has to know that nothing is unsaved.
+      complete = true
+      await tick()
       // Navigate to the tools page for the created tool
-      goto(`/tools/${project_id}/tool_servers/${server_id}`)
+      await goto(`/tools/${project_id}/tool_servers/${server_id}`)
     } catch (e) {
       error = createKilnError(e)
+      if (left()) show_error_alert("Failed to Save Tool Server", e)
     } finally {
       submitting = false
     }
@@ -274,6 +299,10 @@
       submit_label={editing_tool_server ? "Save" : "Connect"}
       on:submit={save_or_connect}
       bind:submitting
+      warn_before_unload={filled_in !== null &&
+        fields !== filled_in &&
+        !submitting &&
+        !complete}
     >
       <FormElement
         label="Name"
@@ -323,7 +352,7 @@
       />
 
       <FormList
-        content={env_vars}
+        bind:content={env_vars}
         content_label="Environment Variable"
         start_with_one={false}
         empty_description="No Environment Variables"
