@@ -155,13 +155,19 @@ def test_uvicorn_run_options(run_dev_server_main):
     mock_setup_resource_limits.assert_called_once()
 
 
-def test_reload_skips_the_venv_and_worktrees_folders(run_dev_server_main):
+def test_reload_skips_folders_whose_python_files_arent_the_apps(run_dev_server_main):
     mock_uvicorn_run, _ = run_dev_server_main()
     reload_excludes = mock_uvicorn_run.call_args.kwargs["reload_excludes"]
 
     assert reload_excludes == [
         str(REPO_ROOT / folder)
-        for folder in (".venv", ".worktrees")
+        for folder in (
+            ".venv",
+            ".worktrees",
+            "app/web_ui/.e2e_home",
+            "app/web_ui/.agent_dev_home",
+            "app/web_ui/.agent_qa_sandboxes",
+        )
         if (REPO_ROOT / folder).is_dir()
     ]
     # uvicorn.Config raises if an absolute exclude doesn't exist.

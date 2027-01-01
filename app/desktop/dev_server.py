@@ -38,12 +38,20 @@ if __name__ == "__main__":
         os.environ["KILN_LOCAL_API_PORT"] = kiln_port
 
     # uvicorn 0.32 skips a folder only when given its absolute path, and fails to
-    # start if that path doesn't exist.
+    # start if that path doesn't exist. The last three are where the end-to-end
+    # tests, playwright_server.sh, and the qa skill keep projects: a saved code tool
+    # is a .py file there.
     repo_root = Path(__file__).resolve().parents[2]
     reload_excludes = [
-        str(folder)
-        for folder in (repo_root / ".venv", repo_root / ".worktrees")
-        if folder.is_dir()
+        str(repo_root / folder)
+        for folder in (
+            ".venv",
+            ".worktrees",
+            "app/web_ui/.e2e_home",
+            "app/web_ui/.agent_dev_home",
+            "app/web_ui/.agent_qa_sandboxes",
+        )
+        if (repo_root / folder).is_dir()
     ]
 
     uvicorn.run(
