@@ -1,47 +1,7 @@
-import type { APIRequestContext, Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { FIRST_LOAD_TIMEOUT, pick } from "./page_actions"
-
-/** Makes the server refuse this request until the function it returns is called. */
-async function refuse(page: Page, method: string, path: RegExp) {
-  await page.route(path, (route) =>
-    route.request().method() === method
-      ? route.fulfill({ status: 500, json: { message: "Disk full" } })
-      : route.fallback(),
-  )
-  return () => page.unroute(path)
-}
-
-async function seedSubAgent(
-  apiRequest: APIRequestContext,
-  projectId: string,
-  taskId: string,
-): Promise<string> {
-  async function post(path: string, data: object): Promise<string> {
-    const resp = await apiRequest.post(`/api/projects/${projectId}${path}`, {
-      data,
-    })
-    expect(resp.ok(), `POST ${path}: ${await resp.text()}`).toBeTruthy()
-    return (await resp.json()).id
-  }
-  const runConfigId = await post(`/tasks/${taskId}/run_configs`, {
-    name: "Fast",
-    run_config_properties: {
-      type: "kiln_agent",
-      model_name: "gpt_4o",
-      model_provider_name: "openai",
-      prompt_id: "simple_prompt_builder",
-      structured_output_mode: "default",
-    },
-  })
-  return await post("/kiln_task_tool", {
-    name: "refund_expert",
-    description: "Use it for refunds.",
-    task_id: taskId,
-    run_config_id: runConfigId,
-    is_archived: false,
-  })
-}
+import { FIRST_LOAD_TIMEOUT, pick, refuse } from "./page_actions"
+import { seedSubAgent } from "./sub_agent_data"
 
 /** Fills in the form, all but "When to Use It". */
 async function openAddForm(page: Page, projectId: string, taskName: string) {

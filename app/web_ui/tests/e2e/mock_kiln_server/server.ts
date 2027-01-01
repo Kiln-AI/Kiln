@@ -18,9 +18,11 @@
  * Admin (tests only):
  *   POST /__queue   - push one response to a path-keyed FIFO. Body shape:
  *                     { path: string, status?: number, body?: unknown,
- *                       delayMs?: number }
+ *                       delayMs?: number, drop?: boolean, repeat?: boolean }
  *                     Pop matches by path. If no entry is queued for a path,
  *                     the endpoint's default behavior runs.
+ *                     `drop` closes the connection without an answer.
+ *                     `repeat` answers every request until /__reset.
  *   POST /__reset   - clear queues and recorded requests.
  *   GET  /__state   - return { queues: { [path]: count }, requests }.
  */
@@ -32,6 +34,8 @@ type QueuedResponse = {
   status?: number
   body?: unknown
   delayMs?: number
+  drop?: boolean
+  repeat?: boolean
 }
 
 type RecordedRequest = {
@@ -67,7 +71,7 @@ function respond(res: ServerResponse, status: number, body: unknown): void {
 
 function popQueued(path: string): QueuedResponse | undefined {
   const q = queues.get(path)
-  return q?.shift()
+  return q?.[0]?.repeat ? q[0] : q?.shift()
 }
 
 function pushQueued(item: QueuedResponse): void {
@@ -175,6 +179,13 @@ const server = createServer(async (req, res) => {
       const token = bearerOrReject(res, req.headers["authorization"] as string)
       if (token == null) return
       const next = popQueued(path)
+      if (next?.delayMs) {
+        await new Promise((r) => setTimeout(r, next.delayMs))
+      }
+      if (next?.drop) {
+        req.socket.destroy()
+        return
+      }
       if (next?.status && next.status >= 400) {
         return respond(
           res,
@@ -183,6 +194,34 @@ const server = createServer(async (req, res) => {
         )
       }
       return respond(res, next?.status ?? 200, next?.body ?? { valid: true })
+    }
+
+    if (path === "/v1/jobs/data_guide_job/start" && method === "POST") {
+      const token = bearerOrReject(res, req.headers["authorization"] as string)
+      if (token == null) return
+      const next = popQueued(path)
+      return respond(
+        res,
+        next?.status ?? 200,
+        next?.body ?? { job_id: "mock-job" },
+      )
+    }
+
+    if (
+      /^\/v1\/jobs\/data_guide_job\/[^/]+\/result$/.test(path) &&
+      method === "GET"
+    ) {
+      const token = bearerOrReject(res, req.headers["authorization"] as string)
+      if (token == null) return
+      const next = popQueued(path)
+      return respond(
+        res,
+        next?.status ?? 200,
+        next?.body ?? {
+          status: "succeeded",
+          output: { draft_guide: "Mock guide." },
+        },
+      )
     }
 
     if (path === "/v1/copilot/batch_plan" && method === "POST") {

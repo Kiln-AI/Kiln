@@ -64,6 +64,7 @@ function extractMessage(e: { message: unknown }): string | null {
 /** The server's own message from an error value, without the "Unexpected error"
  * framing `createKilnError` adds. Null when the value carries none. */
 export function server_message(e: unknown): string | null {
+  if (e instanceof KilnError) return e.getMessage()
   if (e && typeof e === "object" && "message" in e) {
     const msg = extractMessage(e as { message: unknown })
     if (msg) return msg

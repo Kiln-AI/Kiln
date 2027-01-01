@@ -6,6 +6,10 @@ export type MockKilnQueuedResponse = {
   status?: number
   body?: unknown
   delayMs?: number
+  /** Closes the connection without an answer. */
+  drop?: boolean
+  /** Answers every request until `reset`. */
+  repeat?: boolean
 }
 
 export type MockKilnRecordedRequest = {
