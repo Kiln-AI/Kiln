@@ -128,21 +128,21 @@ describe("sections", () => {
       "1 Improved",
       "1 Mixed",
       "1 Not run (closed)",
-      "1 No measurable change (closed)",
+      "1 No clear change (closed)",
       "Cost, Latency & Token Usage (closed)",
     ])
   })
 
   it("moves rows when the confidence changes, and keeps what was opened", async () => {
     const { component } = render_table()
-    await fireEvent.click(head(/no measurable change/i))
+    await fireEvent.click(head(/no clear change/i))
     await fireEvent.click(head(/1 improved/i))
     await component.$set({ confidence: "high" })
     expect(heads()).toEqual([
       "Summary",
       "2 Improved (closed)",
       "1 Not run (closed)",
-      "1 No measurable change",
+      "1 No clear change",
       "Cost, Latency & Token Usage (closed)",
     ])
   })
@@ -153,11 +153,11 @@ describe("sections", () => {
       changes: { a: change("better", { significant: NOT_SIGNIFICANT }) },
     })
     const { component } = render_table({ rows: [chance, rows[2]] })
-    expect(heads()[1]).toBe("2 No measurable change (closed)")
+    expect(heads()[1]).toBe("2 No clear change (closed)")
     await component.$set({ confidence: "all" })
     expect(heads().slice(1, 3)).toEqual([
       "1 Improved",
-      "1 No measurable change (closed)",
+      "1 No clear change (closed)",
     ])
   })
 
@@ -215,18 +215,14 @@ describe("the summary", () => {
     expect(values("Improved Evals")).toEqual(["–", "1", "1"])
     expect(values("Regressed Evals")).toEqual(["–", "1", "0"])
     expect(values("Evals Not Run")).toEqual(["–", "1", "1"])
-    expect(values("Evals Without Measurable Change")).toEqual(["–", "1", "2"])
+    expect(values("Evals Without Clear Change")).toEqual(["–", "1", "2"])
   })
 
   it("has an arrow only for a candidate with changes, and mutes a 0", () => {
     render_table()
     expect(arrows("Improved Evals")).toEqual([null, "better up", "better up"])
     expect(arrows("Regressed Evals")).toEqual([null, "worse down", null])
-    expect(arrows("Evals Without Measurable Change")).toEqual([
-      null,
-      null,
-      null,
-    ])
+    expect(arrows("Evals Without Clear Change")).toEqual([null, null, null])
     expect(
       within(row_named("Regressed Evals")).getByText("0").className,
     ).toContain("text-gray-500")
@@ -236,7 +232,7 @@ describe("the summary", () => {
     render_table({ rows: rows.slice(0, 1) })
     expect(row_titles()).toEqual([
       "Improved Evals",
-      "Evals Without Measurable Change",
+      "Evals Without Clear Change",
     ])
   })
 
@@ -757,7 +753,7 @@ describe("runs", () => {
     const { component, on_run_complete } = await start_run()
     await component.$set({ confidence: "high" })
     expect(screen.queryByRole("rowheader", { name: /Warmth/ })).toBeNull()
-    await fireEvent.click(head(/no measurable change/i))
+    await fireEvent.click(head(/no clear change/i))
     expect(text(trigger(/Warmth/))).toBe("Running...")
     await fireEvent.click(trigger(/Warmth/))
     await settle()

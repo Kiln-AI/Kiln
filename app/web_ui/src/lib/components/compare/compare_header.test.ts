@@ -196,7 +196,7 @@ describe("the filter", () => {
   /** What each of the filter's selects says. */
   const selects = () =>
     screen
-      .getAllByRole("listbox", { name: /^(Evals|Filter Unmeasurable)$/ })
+      .getAllByRole("listbox", { name: /^(Evals|Clear Changes Only)$/ })
       .map(text)
 
   function render_filter(filter: EvalsFilter) {
@@ -226,11 +226,11 @@ describe("the filter", () => {
     { filter: all, expected: ["Evals: All"] },
     {
       filter: core,
-      expected: ["Evals: core", "Filter Unmeasurable: On"],
+      expected: ["Evals: core", "Clear Changes Only: On"],
     },
     {
       filter: all_core,
-      expected: ["Evals: core", "Filter Unmeasurable: Off"],
+      expected: ["Evals: core", "Clear Changes Only: Off"],
     },
   ])("shows $expected", ({ filter, expected }) => {
     render_filter(filter)
@@ -239,13 +239,13 @@ describe("the filter", () => {
 
   it("names the tag of a link while the tags load", () => {
     render_header(["a", "b"], core)
-    expect(selects()).toEqual(["Evals: core", "Filter Unmeasurable: On"])
+    expect(selects()).toEqual(["Evals: core", "Clear Changes Only: On"])
   })
 
   it("lists Changed, All and the eval tags with their counts", async () => {
     render_filter(changed)
     await fireEvent.click(selector("Evals"))
-    expect(screen.getByText("Measurable Change")).toBeTruthy()
+    expect(screen.getByText("Clear Change")).toBeTruthy()
     expect(screen.getByText("Eval Tags")).toBeTruthy()
     expect(screen.getAllByRole("option").map(text)).toEqual([
       "Changed Filter to evals showing statistically significant changes",
@@ -280,7 +280,7 @@ describe("the filter", () => {
 
   it("turns the filter of a tag off and on", async () => {
     const { component, on_filter } = render_filter(core)
-    await fireEvent.click(selector("Filter Unmeasurable"))
+    await fireEvent.click(selector("Clear Changes Only"))
     expect(screen.getAllByRole("option").map(text)).toEqual([
       "On Filter to only evals with statistically significant changes",
       "Off No filter for statistical significance",
@@ -289,7 +289,7 @@ describe("the filter", () => {
     expect(on_filter).toHaveBeenLastCalledWith(all_core)
 
     await component.$set(all_core)
-    await pick("Filter Unmeasurable", "Filter to only evals")
+    await pick("Clear Changes Only", "Filter to only evals")
     expect(on_filter).toHaveBeenLastCalledWith(core)
     expect(on_filter).toHaveBeenCalledTimes(2)
   })

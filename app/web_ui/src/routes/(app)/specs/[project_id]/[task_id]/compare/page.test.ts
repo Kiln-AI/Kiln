@@ -324,7 +324,7 @@ describe("Compare +page.svelte", () => {
     expect(await find_row("Eval tone")).toBeTruthy()
     expect(screen.queryByText("Eval refunds")).toBeNull()
     expect(select_text("Evals")).toBe("Evals: core")
-    expect(select_text("Filter Unmeasurable")).toBe("Filter Unmeasurable: Off")
+    expect(select_text("Clear Changes Only")).toBe("Clear Changes Only: Off")
     expect(button("Hidden Evals (1)")).toBeTruthy()
     expect(radar_axes()).toBe("Eval tone,Cost Efficiency,Speed")
   })
@@ -355,19 +355,19 @@ describe("Compare +page.svelte", () => {
     await find_row("Eval refunds")
     await pick("Evals", "core")
     expect(select_text("Evals")).toBe("Evals: core")
-    expect(select_text("Filter Unmeasurable")).toBe("Filter Unmeasurable: On")
+    expect(select_text("Clear Changes Only")).toBe("Clear Changes Only: On")
     expect(url_state()).toMatchObject({ view_tag: "core" })
     expect(url_state()).not.toHaveProperty("confidence")
     expect(radar_axes()).toBe("Eval tone,Cost Efficiency,Speed")
     expect(section_heads()).toEqual([
       "Summary",
       "1 Improved",
-      "1 No measurable change",
+      "1 No clear change",
       "Cost, Latency & Token Usage",
     ])
 
-    await pick("Filter Unmeasurable", "Off")
-    expect(select_text("Filter Unmeasurable")).toBe("Filter Unmeasurable: Off")
+    await pick("Clear Changes Only", "Off")
+    expect(select_text("Clear Changes Only")).toBe("Clear Changes Only: Off")
     expect(url_state()).toMatchObject({ view_tag: "core", confidence: "all" })
     expect(radar_axes()).toBe("Eval tone,Eval tie,Cost Efficiency,Speed")
     expect(section_heads()).toHaveLength(4)

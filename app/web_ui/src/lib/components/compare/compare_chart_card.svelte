@@ -89,15 +89,15 @@
         {#if confidence !== "all" && n_unchanged > 0}
           <div class="mt-4 border-t pt-4 text-xs text-gray-500">
             {n_unchanged}
-            {n_unchanged === 1 ? "score" : "scores"} had no measurable change.
+            {n_unchanged === 1 ? "score" : "scores"} had no clear change.
           </div>
         {/if}
       </div>
     </div>
   {:else if n_unchanged > 0}
     <ChartNoData
-      title="No measurable change."
-      message={`Select "${view_tag === null ? "Evals: All" : "Filter Unmeasurable: Off"}" to see scores without a statistically significant change.`}
+      title="No clear change."
+      message={`Select "${view_tag === null ? "Evals: All" : "Clear Changes Only: Off"}" to see scores without a statistically significant change.`}
     />
   {:else if rows.length === 0}
     <ChartNoData

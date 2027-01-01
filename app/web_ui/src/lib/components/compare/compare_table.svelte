@@ -60,7 +60,7 @@
     mixed: "Mixed",
     regressed: "Regressed",
     not_run: "Not run",
-    no_change: "No measurable change",
+    no_change: "No clear change",
   }
 
   const change_class: Record<Change, string> = {

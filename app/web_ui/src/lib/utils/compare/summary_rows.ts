@@ -34,7 +34,7 @@ const COUNTS: readonly {
   { result: "not_run", title: "Evals Not Run", change: "none" },
   {
     result: "no_change",
-    title: "Evals Without Measurable Change",
+    title: "Evals Without Clear Change",
     change: "none",
   },
 ]

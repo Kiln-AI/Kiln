@@ -112,7 +112,7 @@ Title "Compare Run Configs", subtitle "Find the best run config for your task."
 
 Today's page without the chart. The filters, radar chart, table and dialogs work as they do today, with new texts:
 
-- **Radar chart:** "Eval scores of the selected run configs." Under it, when some scores are left out: "3 scores had no measurable change."
+- **Radar chart:** "Eval scores of the selected run configs." Under it, when some scores are left out: "3 scores had no clear change."
 - **No selection:** "Select Run Configs to Compare", "See how they differ in quality, cost, and speed."
 - **Header button:** "Experiment Evolution". **[KNOWN FEATURE CHANGE 12]** It only shows when a run config of the task has a parent.
 

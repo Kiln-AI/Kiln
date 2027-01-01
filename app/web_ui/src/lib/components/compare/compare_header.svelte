@@ -80,7 +80,7 @@ Uses the mid-p McNemar test for pass/fail scores and the mid-p signed-rank test 
 
   $: evals_options = [
     {
-      label: "Measurable Change",
+      label: "Clear Change",
       options: [
         {
           label: "Changed",
@@ -242,8 +242,8 @@ Uses the mid-p McNemar test for pass/fail scores and the mid-p signed-rank test 
             })}
         >
           <FancySelect
-            aria_label="Filter Unmeasurable"
-            selected_prefix="Filter Unmeasurable:"
+            aria_label="Clear Changes Only"
+            selected_prefix="Clear Changes Only:"
             options={unmeasurable_options}
             bind:selected={filters_unmeasurable}
             select_class="select-sm"

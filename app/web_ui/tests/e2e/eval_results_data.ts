@@ -42,7 +42,7 @@ export const TEST_CASES = [
 ]
 
 // Four cases that all change the same way are the fewest that count as a
-// measurable change.
+// clear change.
 const EVALS: Record<
   EvalKey,
   { name: string; tags: string[]; train?: Results; test: Results }

@@ -74,9 +74,7 @@ test("Compare sorts the scores into what improved, regressed and didn't change",
 
   await expect(summaryCell(page, "Improved Evals")).toHaveText("1")
   await expect(summaryCell(page, "Regressed Evals")).toHaveText("1")
-  await expect(summaryCell(page, "Evals Without Measurable Change")).toHaveText(
-    "1",
-  )
+  await expect(summaryCell(page, "Evals Without Clear Change")).toHaveText("1")
   await expect(summaryCell(page, "Avg Cost")).toContainText("-50%")
 
   await expect(section(page, "1 Improved")).toContainText(
@@ -86,9 +84,9 @@ test("Compare sorts the scores into what improved, regressed and didn't change",
     "Keeps a friendly tone",
   )
 
-  const unchanged = section(page, "1 No measurable change")
+  const unchanged = section(page, "1 No clear change")
   await expect(unchanged).not.toContainText("Answers every question")
-  await sectionHead(page, "1 No measurable change").click()
+  await sectionHead(page, "1 No clear change").click()
   await expect(unchanged).toContainText("Answers every question")
 })
 
@@ -115,7 +113,7 @@ test("picking another candidate on Compare updates the results and survives a re
       page.getByRole("columnheader", { name: "Fast agent" }),
     ).toHaveCount(0)
     await expect(sectionHead(page, "1 Improved")).toBeVisible()
-    await expect(sectionHead(page, "2 No measurable change")).toBeVisible()
+    await expect(sectionHead(page, "2 No clear change")).toBeVisible()
     await expect(sectionHead(page, "1 Regressed")).toHaveCount(0)
   }
   await expectCarefulAgent()
@@ -147,7 +145,7 @@ test("the Evals filter on Compare narrows the results to a tag and survives a re
       "Follows refund policy",
     )
     await expect(sectionHead(page, "1 Regressed")).toHaveCount(0)
-    await expect(sectionHead(page, "1 No measurable change")).toHaveCount(0)
+    await expect(sectionHead(page, "1 No clear change")).toHaveCount(0)
   }
   await expectBillingOnly()
 
@@ -326,3 +324,57 @@ test("Look Anyways shows the test cases on Compare, and isn't asked again for th
   await expect(toneList.getByText(TEST_CASES[2])).toBeVisible()
   await expect(warning).toHaveCount(0)
 })
+
+/** The row titles of the summary that take more than one line. */
+async function wrappedSummaryTitles(page: Page) {
+  const titles = section(page, "Summary")
+    .getByRole("rowheader")
+    .filter({ hasNot: page.getByRole("button") })
+  await expect(titles.filter({ hasText: "Evals Without" })).toBeVisible()
+  return titles.evaluateAll((heads) =>
+    heads
+      .filter((head) => {
+        const text = document.createRange()
+        text.selectNodeContents(head)
+        const tops = [...text.getClientRects()].map(({ top }) => top)
+        return new Set(tops).size > 1
+      })
+      .map((head) => head.textContent?.trim()),
+  )
+}
+
+for (const { width, assistant } of [
+  { width: 1440, assistant: "closed" },
+  { width: 1280, assistant: "closed" },
+  { width: 1280, assistant: "open" },
+]) {
+  test(`the summary's titles on Compare fit on one line at ${width}px with the Assistant ${assistant}`, async ({
+    page,
+    registeredUser,
+    seededProjectWithTask,
+    seededEvalResults: { runConfigIds },
+  }) => {
+    void registeredUser
+    await page.setViewportSize({ width, height: 900 })
+    const { original, fast, careful, draft } = runConfigIds
+    const compared = [original, fast, careful, draft]
+    for (const count of [2, 3, 4]) {
+      await openCompare(page, seededProjectWithTask, compared.slice(0, count))
+      const open = page.getByRole("button", { name: "Open assistant" })
+      const close = page.getByRole("button", {
+        name: "Close assistant sidebar",
+      })
+      if (assistant === "open" && (await open.isVisible())) await open.click()
+      if (assistant === "closed" && (await close.isVisible())) {
+        await close.click()
+      }
+      await expect(assistant === "open" ? close : open).toBeVisible()
+      await expect(
+        page.getByRole("columnheader", { name: / agent/ }),
+      ).toHaveCount(count)
+      expect(await wrappedSummaryTitles(page), `${count} run configs`).toEqual(
+        [],
+      )
+    }
+  })
+}

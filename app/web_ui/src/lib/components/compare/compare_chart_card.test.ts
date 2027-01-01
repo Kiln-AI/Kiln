@@ -106,7 +106,7 @@ describe("CompareChartCard", () => {
     expect(radar().axes).toBe(
       "Better P0,Better,Chance,Worse,Same,Cost Efficiency,Speed",
     )
-    expect(screen.queryByText(/no measurable change/)).toBeNull()
+    expect(screen.queryByText(/no clear change/)).toBeNull()
   })
 
   it("is a radar from one changed score up", () => {
@@ -116,10 +116,10 @@ describe("CompareChartCard", () => {
 
   it.each([
     { view_tag: null, control: "Evals: All" },
-    { view_tag: "core", control: "Filter Unmeasurable: Off" },
+    { view_tag: "core", control: "Clear Changes Only: Off" },
   ])("points to $control when nothing changed", ({ view_tag, control }) => {
     render_card({ rows: [chance, same, not_run], view_tag })
-    expect(screen.getByText("No measurable change.")).toBeTruthy()
+    expect(screen.getByText("No clear change.")).toBeTruthy()
     expect(
       screen.getByText(
         `Select "${control}" to see scores without a statistically significant change.`,
@@ -152,16 +152,16 @@ describe("CompareChartCard", () => {
   it.each([
     {
       rows: [better, worse, chance, same, not_run],
-      expected: "2 scores had no measurable change.",
+      expected: "2 scores had no clear change.",
     },
     {
       rows: [better, worse, same],
-      expected: "1 score had no measurable change.",
+      expected: "1 score had no clear change.",
     },
     { rows: [better, worse, not_run], expected: null },
   ])("counts what did not change: $expected", ({ rows, expected }) => {
     render_card({ rows })
-    const line = screen.queryByText(/no measurable change/)
+    const line = screen.queryByText(/no clear change/)
     expect(line?.textContent?.trim().replace(/\s+/g, " ") ?? null).toBe(
       expected,
     )
