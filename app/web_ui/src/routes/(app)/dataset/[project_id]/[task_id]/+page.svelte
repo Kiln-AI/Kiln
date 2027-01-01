@@ -368,11 +368,11 @@
     // return unless shift key is down
     if (!event.shiftKey) return
 
-    // select all runs between last_selected_id and run_id
-    const last_selected_index = runs?.findIndex(
+    // select all runs that the filter shows between last_selected_id and run_id
+    const last_selected_index = filtered_runs?.findIndex(
       (run) => run.id === last_selected_id,
     )
-    const run_index = runs?.findIndex((run) => run.id === run_id)
+    const run_index = filtered_runs?.findIndex((run) => run.id === run_id)
     if (
       last_selected_index === -1 ||
       run_index === -1 ||
@@ -383,7 +383,7 @@
     const start_index = Math.min(last_selected_index, run_index)
     const end_index = Math.max(last_selected_index, run_index)
     for (let i = start_index; i <= end_index; i++) {
-      const id = runs?.[i]?.id
+      const id = filtered_runs?.[i]?.id
       if (id) {
         selected_runs.add(id)
       }

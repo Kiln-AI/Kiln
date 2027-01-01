@@ -309,11 +309,11 @@
     // return unless shift key is down
     if (!event.shiftKey) return
 
-    // select all documents between last_selected_id and document_id
-    const last_selected_index = documents?.findIndex(
+    // select all documents that the filter shows between last_selected_id and document_id
+    const last_selected_index = filtered_documents?.findIndex(
       (document) => document.id === last_selected_id,
     )
-    const document_index = documents?.findIndex(
+    const document_index = filtered_documents?.findIndex(
       (document) => document.id === document_id,
     )
     if (
@@ -326,7 +326,7 @@
     const start_index = Math.min(last_selected_index, document_index)
     const end_index = Math.max(last_selected_index, document_index)
     for (let i = start_index; i <= end_index; i++) {
-      const id = documents?.[i]?.id
+      const id = filtered_documents?.[i]?.id
       if (id) {
         selected_documents.add(id)
       }
