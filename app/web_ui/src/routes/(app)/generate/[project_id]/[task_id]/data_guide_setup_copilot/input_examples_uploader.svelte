@@ -1,10 +1,12 @@
 <script lang="ts" context="module">
+  import type { InputExampleSource } from "$lib/stores/data_guide_job_store"
+
   // What goes to the analyze endpoint is just `text`. Document entries
   // additionally carry `document_id` so the page can resolve missing
   // extractions before send, and an optional `extraction_id` once an
   // extraction has been picked.
   export type InputExampleEntry = {
-    source: "document" | "manual" | "task_run" | "csv"
+    source: InputExampleSource
     label: string
     text: string
     document_id?: string
@@ -402,7 +404,7 @@
         <div class="tile-label">CSV Imports</div>
       </button>
 
-      {#if is_structured_task}
+      {#if is_structured_task || manual_count > 0}
         <button
           type="button"
           class="stat-tile"

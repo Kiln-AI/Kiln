@@ -39,6 +39,7 @@
     getDataGuideJob,
     setDataGuideJob,
     clearDataGuideJob,
+    type DataGuideJobRecord,
   } from "$lib/stores/data_guide_job_store"
   import posthog from "posthog-js"
   import { checkKilnCopilotAvailable } from "$lib/utils/copilot_utils"
@@ -51,7 +52,7 @@
   import { track_leaving } from "$lib/utils/leaving"
   import { setCopilotConnected } from "$lib/stores/copilot_connection_store"
   import ExtractionDialog from "$lib/components/extraction_dialog.svelte"
-  import type Dialog from "$lib/ui/dialog.svelte"
+  import Dialog from "$lib/ui/dialog.svelte"
 
   type CopilotState =
     | "loading"
@@ -271,6 +272,7 @@
       } catch {
         // Non-critical
       }
+      if (left()) return
     }
 
     // If the user added their first example via the synth-page intro and we
@@ -310,13 +312,32 @@
       }
     }
 
-    const failed_return = new URLSearchParams(window.location.search).has(
-      "draft_failed",
-    )
+    const search_params = new URLSearchParams(window.location.search)
+    const failed_return = search_params.has("draft_failed")
     const job = getDataGuideJob(project_id, task_id)
 
-    // 2. A job is still running — the spinner page owns that view.
-    if (!failed_return && job?.status === "running") {
+    // 2. The user chose to discard this job's draft.
+    if (job && search_params.get("discard_draft") === job.job_id) {
+      captured_input_run_config = job.run_config_properties
+      start_over_with_examples()
+      return
+    }
+
+    // 3. A job already succeeded (e.g. hard refresh on this page) — re-fetch
+    //    its draft and resume the review flow.
+    if (job?.status === "succeeded") {
+      captured_input_run_config = job.run_config_properties
+      const fetched = await load_draft_from_result(job.job_id)
+      if (left()) return
+      if (fetched) {
+        await generate_preview_from_draft()
+        return
+      }
+    }
+
+    // A job is still running, or its draft couldn't be fetched — its own page
+    // shows the progress, or the error with a retry.
+    if (job?.status === "running" || job?.status === "succeeded") {
       goto(
         with_data_guide_caller(
           `/generate/${project_id}/${task_id}/data_guide_setup_copilot/${job.job_id}`,
@@ -327,17 +348,6 @@
       return
     }
 
-    // 3. A job already succeeded (e.g. hard refresh on this page) — re-fetch
-    //    its draft and resume the review flow.
-    if (!failed_return && job?.status === "succeeded") {
-      captured_input_run_config = job.run_config_properties
-      if (await load_draft_from_result(job.job_id)) {
-        await generate_preview_from_draft()
-        return
-      }
-      // Fall through to the create state if the result couldn't be fetched.
-    }
-
     // 4. A job failed/cancelled — re-seed the inputs and surface the error so
     //    the user can retry.
     if (
@@ -346,11 +356,7 @@
       job?.status === "cancelled"
     ) {
       if (job) {
-        entries = job.input_examples.map((text, i) => ({
-          source: "manual",
-          label: `Example ${i + 1}`,
-          text,
-        }))
+        entries = examples_of(job)
         clearDataGuideJob(project_id, task_id)
       }
       error = new KilnError(
@@ -359,6 +365,14 @@
     }
 
     current_state = "create"
+  }
+
+  function examples_of(job: DataGuideJobRecord): InputExampleEntry[] {
+    return job.input_examples.map((text, i) => ({
+      source: job.input_sources?.[i] ?? "manual",
+      label: `Example ${i + 1}`,
+      text,
+    }))
   }
 
   // Fetch the draft markdown produced by a completed job into `guide`.
@@ -448,18 +462,14 @@
     generate_preview_from_draft()
   }
 
-  // Abandon the draft after a failed example generation and go back to gathering
+  // Abandon a draft that was never reviewed and go back to gathering
   // inputs. Re-seed the examples from the job record first: on a resumed job they
   // were never loaded into `entries`, and making the user re-upload everything
   // after a transient provider error is the dead end Leonard hit.
-  function start_over_from_preview_error() {
+  function start_over_with_examples() {
     const job = getDataGuideJob(project_id, task_id)
     if (entries.length === 0 && job?.input_examples?.length) {
-      entries = job.input_examples.map((text, i) => ({
-        source: "manual",
-        label: `Example ${i + 1}`,
-        text,
-      }))
+      entries = examples_of(job)
     }
     discard_draft()
     guide = ""
@@ -670,6 +680,7 @@
         task_id,
         status: "running",
         input_examples,
+        input_sources: to_analyze.map((e) => e.source),
         run_config_properties: captured_input_run_config,
         created_at: new Date().toISOString(),
         caller,
@@ -677,6 +688,7 @@
       posthog.capture("data_guide_copilot_job_started", {
         entry_count: to_analyze.length,
       })
+      if (left()) return
       // Await the navigation so `submitting` stays true until it's underway.
       // The FormContainer's beforeNavigate guard keys off `!submitting`;
       // resetting it (in `finally`) before the guard runs would pop a spurious
@@ -795,14 +807,39 @@
     }
   }
 
+  let restart_dialog: Dialog | null = null
+  let restart_question = ""
+
+  function ask_to_restart() {
+    const has_examples =
+      entries.length > 0 ||
+      !!getDataGuideJob(project_id, task_id)?.input_examples.length
+    if (preview_error) {
+      restart_question =
+        "Your finished draft will be deleted. " +
+        (has_examples
+          ? "Your examples are kept."
+          : "Your examples aren't kept.")
+    } else {
+      const deleted = ["Your finished draft"]
+      if (has_examples) deleted.push("your examples")
+      if (reviewed_samples.some((s) => s.looks_good !== undefined)) {
+        deleted.push("your ratings")
+      }
+      const list = new Intl.ListFormat("en", { type: "conjunction" })
+      restart_question = `${list.format(deleted)} will be deleted.`
+    }
+    restart_dialog?.show()
+  }
+
   // Restart the whole setup process from the review screen: drop the tracked
   // job + draft and return to a clean input-gathering state. After a failed
   // example generation the user never got to review anything, so send them back
   // with their input examples still in hand rather than an empty create screen.
-  function handle_restart() {
+  function handle_restart(): boolean {
     if (preview_error) {
-      start_over_from_preview_error()
-      return
+      start_over_with_examples()
+      return true
     }
     clearDataGuideJob(project_id, task_id)
     guide = ""
@@ -816,6 +853,7 @@
     saved = false
     posthog.capture("data_guide_restarted", { source: "copilot" })
     current_state = "create"
+    return true
   }
 </script>
 
@@ -898,7 +936,7 @@
         warn_on_leave={false}
         on:refine={handle_refine}
         on:save={handle_save}
-        on:restart={handle_restart}
+        on:restart={ask_to_restart}
         on:retry={retry_preview}
       />
     {:else if current_state === "refining"}
@@ -949,3 +987,14 @@
   on:extraction_failed={handle_extraction_failed}
   on:close={handle_extraction_dialog_closed}
 />
+
+<Dialog
+  bind:this={restart_dialog}
+  title="Discard Draft?"
+  action_buttons={[
+    { label: "Cancel", isCancel: true },
+    { label: "Discard Draft", action: handle_restart, isError: true },
+  ]}
+>
+  <p class="text-sm text-gray-500">{restart_question}</p>
+</Dialog>

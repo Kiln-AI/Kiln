@@ -11,12 +11,12 @@
   import { goto } from "$app/navigation"
   import { onDestroy, onMount } from "svelte"
   import RefiningAnimation from "$lib/ui/animations/refining_animation.svelte"
+  import Dialog from "$lib/ui/dialog.svelte"
   import { agentInfo } from "$lib/agent"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
   import {
     data_guide_jobs,
     getDataGuideJob,
-    clearDataGuideJob,
   } from "$lib/stores/data_guide_job_store"
   import { pending_data_guide_draft } from "../pending_draft_store"
   import {
@@ -123,9 +123,23 @@
     handle_success()
   }
 
+  let discard_dialog: Dialog | null = null
+
   function back_to_setup() {
-    clearDataGuideJob(project_id, task_id)
-    goto(base_url(), { replaceState: true })
+    if (record) {
+      discard_dialog?.show()
+    } else {
+      goto(base_url(), { replaceState: true })
+    }
+  }
+
+  // The setup page deletes the draft, once it can open with the examples.
+  function discard_draft(): boolean {
+    const params = new URLSearchParams({ discard_draft: job_id })
+    goto(with_data_guide_caller(`${base_path()}?${params}`, caller), {
+      replaceState: true,
+    })
+    return true
   }
 </script>
 
@@ -172,3 +186,19 @@
     {/if}
   </AppPage>
 </div>
+
+<Dialog
+  bind:this={discard_dialog}
+  title="Discard Draft?"
+  action_buttons={[
+    { label: "Cancel", isCancel: true },
+    { label: "Discard Draft", action: discard_draft, isError: true },
+  ]}
+>
+  <p class="text-sm text-gray-500">
+    Your finished draft will be deleted.
+    {record?.input_examples.length
+      ? "Your examples are kept."
+      : "Your examples aren't kept."}
+  </p>
+</Dialog>

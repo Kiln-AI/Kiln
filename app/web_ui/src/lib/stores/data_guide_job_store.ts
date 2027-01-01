@@ -24,6 +24,8 @@ export type DataGuideJobStatus =
 // a known terminal state is treated as running so we keep polling.
 const TERMINAL_STATUSES = new Set<string>(["succeeded", "failed", "cancelled"])
 
+export type InputExampleSource = "document" | "manual" | "task_run" | "csv"
+
 export type DataGuideJobRecord = {
   job_id: string
   project_id: string
@@ -33,6 +35,9 @@ export type DataGuideJobRecord = {
   // their examples intact. Dropped from storage if too large to persist (see
   // persist()).
   input_examples: string[]
+  // Where each example came from, so that the input page counts it there again.
+  // Records written before this field existed don't have it.
+  input_sources?: InputExampleSource[]
   // Needed to generate preview inputs once the draft is ready, even after a
   // hard refresh that loses the in-memory run config.
   run_config_properties: KilnAgentRunConfigProperties
