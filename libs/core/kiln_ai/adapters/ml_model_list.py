@@ -7527,6 +7527,7 @@ built_in_models: List[KilnModel] = [
                 structured_output_mode=StructuredOutputMode.json_instruction_and_object,
                 supports_data_gen=False,
                 model_id="microsoft/phi-4",
+                deprecated=True,
                 supports_function_calling=False,
             ),
             KilnModelProvider(
